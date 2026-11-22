@@ -42,6 +42,10 @@ CREATE TABLE `admin_mpesa_settings` (
   `b2c_initiator_name` varchar(100) DEFAULT NULL,
   `b2c_initiator_password` varchar(255) DEFAULT NULL,
   `b2c_command_id` varchar(50) DEFAULT NULL,
+  `b2b_url` varchar(255) DEFAULT NULL,
+  `b2b_shortcode` varchar(20) DEFAULT NULL,
+  `b2b_initiator_name` varchar(100) DEFAULT NULL,
+  `b2b_initiator_password` varchar(255) DEFAULT NULL,
   `transaction_type` varchar(50) DEFAULT NULL,
   `timeout` int(11) DEFAULT 30,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()

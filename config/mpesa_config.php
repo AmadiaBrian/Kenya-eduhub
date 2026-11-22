@@ -26,38 +26,9 @@ function getMpesaSettings() {
         
         if ($result->num_rows > 0) {
             return $result->fetch_assoc();
-        } else {
-            // Insert default sandbox settings if table is empty
-            $insertStmt = $conn->prepare("INSERT INTO admin_mpesa_settings 
-                (environment, callback_base_url, consumer_key, consumer_secret, passkey, 
-                 business_shortcode, stk_push_url, auth_url, b2c_url, b2c_shortcode, 
-                 b2c_initiator_name, b2c_initiator_password, b2c_command_id, transaction_type, timeout) 
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            
-            $insertStmt->bind_param("ssssssssssssssi", 
-                'sandbox',
-                'https://2f34-154-159-237-4.ngrok-free.app',
-                'opWeqfbSeWQg0lxBf1OWiUuFGzvOAxWm1mJQG2G46kpPVOMJ',
-                '6hU1YYlvAX6I9K5z9e9AS3RVH5D993lM5PL78pjcBevO9KeTlIUwFUchwKDR25Yi',
-                'bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919',
-                '174379',
-                'https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest',
-                'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials',
-                'https://sandbox.safaricom.co.ke/mpesa/b2c/v1/paymentrequest',
-                '600997',
-                'testapi',
-                'Safaricom123!!',
-                'SalaryPayment',
-                'CustomerPayBillOnline',
-                30
-            );
-            $insertStmt->execute();
-            
-            // Return the inserted settings
-            $stmt->execute();
-            $result = $stmt->get_result();
-            return $result->fetch_assoc();
         }
+
+        return null;
     } catch (Exception $e) {
         error_log("Failed to get M-Pesa settings from database: " . $e->getMessage());
         return null;
@@ -90,6 +61,12 @@ define('MPESA_B2C_COMMAND_ID', $mpesa_settings['b2c_command_id']);
 define('MPESA_TRANSACTION_TYPE', $mpesa_settings['transaction_type']);
 define('MPESA_TIMEOUT', $mpesa_settings['timeout']);
 
+// B2B constants (school disbursements to bank/paybill/till)
+define('MPESA_B2B_URL', $mpesa_settings['b2b_url'] ?? null);
+define('MPESA_B2B_SHORTCODE', $mpesa_settings['b2b_shortcode'] ?? null);
+define('MPESA_B2B_INITIATOR_NAME', $mpesa_settings['b2b_initiator_name'] ?? null);
+define('MPESA_B2B_INITIATOR_PASSWORD', $mpesa_settings['b2b_initiator_password'] ?? null);
+
 // Callback URL paths (relative to base URL)
 // These paths work on both localhost (with ngrok) and live hosting
 
@@ -102,6 +79,10 @@ define('MPESA_LIBRARIANS_CALLBACK_PATH', '/kenyaeduhub/librarians/api/mpesa_fine
 // Schools B2C callbacks
 define('MPESA_SCHOOLS_B2C_TIMEOUT_PATH', '/kenyaeduhub/schools/payments/b2c/b2c_timeout.php');
 define('MPESA_SCHOOLS_B2C_RESULT_PATH', '/kenyaeduhub/schools/payments/b2c/b2c_result.php');
+
+// Schools B2B callbacks (bank/paybill/till disbursements)
+define('MPESA_SCHOOLS_B2B_TIMEOUT_PATH', '/kenyaeduhub/schools/payments/b2b/b2b_timeout.php');
+define('MPESA_SCHOOLS_B2B_RESULT_PATH', '/kenyaeduhub/schools/payments/b2b/b2b_result.php');
 
 // Finance Managers B2C callbacks
 define('MPESA_FINANCE_B2C_TIMEOUT_PATH', '/kenyaeduhub/finance-managers/b2c/b2c_timeout.php');

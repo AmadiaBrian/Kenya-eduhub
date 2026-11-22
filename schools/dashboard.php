@@ -743,7 +743,7 @@ try {
         <div class="card">
             <div class="card-title" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                 <span style="font-size: 18px; font-weight: 500;">Recent Students</span>
-                <a href="students.php" class="btn btn-primary" style="padding: 8px 20px; font-size: 13px; background: #FF6B35; border-color: #FF6B35; border-radius: 20px; text-decoration: none; color: white;">View All</a>
+                <a href="students" class="btn btn-primary" style="padding: 8px 20px; font-size: 13px; background: #FF6B35; border-color: #FF6B35; border-radius: 20px; text-decoration: none; color: white;">View All</a>
             </div>
             <div class="table-responsive">
                 <table class="table">
@@ -769,37 +769,37 @@ try {
         <div class="card">
             <h2 class="card-title">Quick Access</h2>
             <div class="quick-access-grid">
-                <a href="students.php" class="quick-access-item">
+                <a href="students" class="quick-access-item">
                     <div class="quick-access-icon">
                         <span class="material-symbols-outlined">school</span>
                     </div>
                     <div class="quick-access-label">Students</div>
                 </a>
-                <a href="teachers.php" class="quick-access-item">
+                <a href="teachers" class="quick-access-item">
                     <div class="quick-access-icon">
                         <span class="material-symbols-outlined">groups</span>
                     </div>
                     <div class="quick-access-label">Teachers</div>
                 </a>
-                <a href="classes.php" class="quick-access-item">
+                <a href="classes" class="quick-access-item">
                     <div class="quick-access-icon">
                         <span class="material-symbols-outlined">class</span>
                     </div>
                     <div class="quick-access-label">Classes</div>
                 </a>
-                <a href="attendance.php" class="quick-access-item">
+                <a href="attendance" class="quick-access-item">
                     <div class="quick-access-icon">
                         <span class="material-symbols-outlined">fact_check</span>
                     </div>
                     <div class="quick-access-label">Attendance</div>
                 </a>
-                <a href="performance.php" class="quick-access-item">
+                <a href="performance" class="quick-access-item">
                     <div class="quick-access-icon">
                         <span class="material-symbols-outlined">trending_up</span>
                     </div>
                     <div class="quick-access-label">Performance</div>
                 </a>
-                <a href="fees.php" class="quick-access-item">
+                <a href="fees" class="quick-access-item">
                     <div class="quick-access-icon">
                         <span class="material-symbols-outlined">payments</span>
                     </div>
@@ -813,19 +813,19 @@ try {
             <div class="card">
                 <h2 class="card-title">Quick Actions</h2>
                 <div style="display: flex; flex-direction: column; gap: 12px;">
-                    <a href="students.php?action=add" class="btn btn-outline-primary">
+                    <a href="students?action=add" class="btn btn-outline-primary">
                         <span class="material-symbols-outlined" style="margin-right: 8px;">person_add</span> Add New Student
                     </a>
-                    <a href="classes.php?action=add" class="btn btn-outline-primary">
+                    <a href="classes?action=add" class="btn btn-outline-primary">
                         <span class="material-symbols-outlined" style="margin-right: 8px;">add_circle</span> Create Class
                     </a>
-                    <a href="parents.php?action=add" class="btn btn-outline-primary">
+                    <a href="parents?action=add" class="btn btn-outline-primary">
                         <span class="material-symbols-outlined" style="margin-right: 8px;">group_add</span> Register Parent
                     </a>
-                    <a href="settings.php" class="btn btn-outline-primary">
+                    <a href="settings" class="btn btn-outline-primary">
                         <span class="material-symbols-outlined" style="margin-right: 8px;">settings</span> Admission Settings
                     </a>
-                    <a href="attendance.php" class="btn btn-outline-primary">
+                    <a href="attendance" class="btn btn-outline-primary">
                         <span class="material-symbols-outlined" style="margin-right: 8px;">fact_check</span> Take Attendance
                     </a>
                 </div>

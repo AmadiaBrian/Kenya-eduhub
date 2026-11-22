@@ -115,7 +115,7 @@ foreach ($duty_assignments as $assignment) {
         :root {
             --primary-color: #FF6B35;
             --secondary-color: #5f6368;
-            --bg-color: #f8f9fa;
+            --bg-color: #F0F4F9;
             --card-bg: #ffffff;
         }
         

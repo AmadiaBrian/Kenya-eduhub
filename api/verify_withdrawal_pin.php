@@ -37,6 +37,7 @@ try {
     
     // Verify PIN
     if (password_verify($pin, $school['withdrawal_pin'])) {
+        $_SESSION['withdrawal_pin_verified_at'] = time();
         echo json_encode(['success' => true]);
     } else {
         echo json_encode(['success' => false, 'error' => 'Invalid PIN']);

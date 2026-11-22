@@ -19,13 +19,39 @@ if (!isset($_SESSION['school_id']) || !isset($_SESSION['school_token'])) {
 $school_id = $_SESSION['school_id'];
 $school_name = $_SESSION['school_name'] ?? 'School';
 
+$errors = [];
+$success = '';
+
+// Ensure school_payout_accounts table exists
+try {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `school_payout_accounts` (
+        `id` INT AUTO_INCREMENT PRIMARY KEY,
+        `school_id` INT NOT NULL,
+        `account_type` ENUM('bank', 'paybill', 'till') NOT NULL,
+        `bank_id` INT DEFAULT NULL,
+        `bank_name` VARCHAR(100) DEFAULT NULL,
+        `bank_paybill` VARCHAR(20) DEFAULT NULL,
+        `branch_name` VARCHAR(100) DEFAULT NULL,
+        `account_number` VARCHAR(60) NOT NULL,
+        `account_name` VARCHAR(150) NOT NULL,
+        `business_shortcode` VARCHAR(20) DEFAULT NULL,
+        `is_default` TINYINT(1) NOT NULL DEFAULT 1,
+        `is_verified` TINYINT(1) NOT NULL DEFAULT 1,
+        `status` ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+        `notes` VARCHAR(255) DEFAULT NULL,
+        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY `idx_school_id` (`school_id`),
+        KEY `idx_account_type` (`account_type`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+} catch (PDOException $e) {
+    // Ignore if already exists
+}
+
 // Handle PIN creation (first-time setup only - PIN changes by admin only)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_pin') {
     $new_pin = trim($_POST['new_pin'] ?? '');
     $confirm_pin = trim($_POST['confirm_pin'] ?? '');
-    
-    $errors = [];
-    $success = '';
     
     // Add withdrawal_pin column if it doesn't exist
     try {
@@ -64,6 +90,106 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Handle School Payout / Disbursement Account Setup
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'save_payout_account') {
+    $account_type = trim($_POST['account_type'] ?? 'bank');
+    $account_name = trim($_POST['account_name'] ?? '');
+
+    if (!in_array($account_type, ['bank', 'paybill', 'till'])) {
+        $errors[] = 'Please select a valid disbursement account type.';
+    } elseif (empty($account_name)) {
+        $errors[] = 'Account / Business name is required.';
+    } else {
+        if ($account_type === 'bank') {
+            $bank_id = intval($_POST['bank_id'] ?? 0);
+            $account_number = preg_replace('/\s+/', '', trim($_POST['account_number'] ?? ''));
+            $branch_name = trim($_POST['branch_name'] ?? '');
+
+            if ($bank_id <= 0) {
+                $errors[] = 'Please select your bank from the list.';
+            } elseif (empty($account_number)) {
+                $errors[] = 'Bank account number is required.';
+            } else {
+                $bStmt = $pdo->prepare("SELECT * FROM banks WHERE id = ? AND status = 'active'");
+                $bStmt->execute([$bank_id]);
+                $selected_bank = $bStmt->fetch();
+
+                if (!$selected_bank) {
+                    $errors[] = 'Selected bank is not available or inactive.';
+                } else {
+                    try {
+                        // Deactivate previous default accounts
+                        $pdo->prepare("UPDATE school_payout_accounts SET is_default = 0 WHERE school_id = ?")->execute([$school_id]);
+
+                        $ins = $pdo->prepare("INSERT INTO school_payout_accounts 
+                            (school_id, account_type, bank_id, bank_name, bank_paybill, branch_name, account_number, account_name, is_default, status) 
+                            VALUES (?, 'bank', ?, ?, ?, ?, ?, ?, 1, 'active')");
+                        $ins->execute([
+                            $school_id,
+                            $bank_id,
+                            $selected_bank['bank_name'],
+                            $selected_bank['paybill_number'],
+                            $branch_name,
+                            $account_number,
+                            $account_name
+                        ]);
+                        $success = 'Bank account details for ' . htmlspecialchars($selected_bank['bank_name']) . ' saved successfully!';
+                    } catch (PDOException $e) {
+                        $errors[] = 'Failed to save bank account: ' . $e->getMessage();
+                    }
+                }
+            }
+        } elseif ($account_type === 'paybill') {
+            $paybill_number = preg_replace('/\D/', '', trim($_POST['paybill_number'] ?? ''));
+            $account_reference = trim($_POST['account_reference'] ?? '');
+
+            if (empty($paybill_number)) {
+                $errors[] = 'School Paybill number is required.';
+            } else {
+                try {
+                    $pdo->prepare("UPDATE school_payout_accounts SET is_default = 0 WHERE school_id = ?")->execute([$school_id]);
+
+                    $ins = $pdo->prepare("INSERT INTO school_payout_accounts 
+                        (school_id, account_type, business_shortcode, account_number, account_name, is_default, status) 
+                        VALUES (?, 'paybill', ?, ?, ?, 1, 'active')");
+                    $ins->execute([
+                        $school_id,
+                        $paybill_number,
+                        $account_reference ?: $school_name,
+                        $account_name
+                    ]);
+                    $success = 'School Paybill details saved successfully!';
+                } catch (PDOException $e) {
+                    $errors[] = 'Failed to save paybill: ' . $e->getMessage();
+                }
+            }
+        } elseif ($account_type === 'till') {
+            $till_number = preg_replace('/\D/', '', trim($_POST['till_number'] ?? ''));
+
+            if (empty($till_number)) {
+                $errors[] = 'School Buy Goods Till number is required.';
+            } else {
+                try {
+                    $pdo->prepare("UPDATE school_payout_accounts SET is_default = 0 WHERE school_id = ?")->execute([$school_id]);
+
+                    $ins = $pdo->prepare("INSERT INTO school_payout_accounts 
+                        (school_id, account_type, business_shortcode, account_number, account_name, is_default, status) 
+                        VALUES (?, 'till', ?, ?, ?, 1, 'active')");
+                    $ins->execute([
+                        $school_id,
+                        $till_number,
+                        $till_number,
+                        $account_name
+                    ]);
+                    $success = 'School Buy Goods Till details saved successfully!';
+                } catch (PDOException $e) {
+                    $errors[] = 'Failed to save till: ' . $e->getMessage();
+                }
+            }
+        }
+    }
+}
+
 // Get current school settings
 try {
     $stmt = $pdo->prepare("SELECT * FROM schools WHERE id = ?");
@@ -72,6 +198,29 @@ try {
 } catch (PDOException $e) {
     error_log("Failed to fetch school settings: " . $e->getMessage());
     $school = null;
+}
+
+// Get active banks for school dropdown
+$active_banks = [];
+try {
+    $bStmt = $pdo->query("SELECT * FROM banks WHERE status = 'active' ORDER BY bank_name ASC");
+    $active_banks = $bStmt->fetchAll();
+} catch (PDOException $e) {
+    error_log("Failed to fetch active banks in school settings: " . $e->getMessage());
+}
+
+// Get school's active payout account
+$school_payout = null;
+try {
+    $pStmt = $pdo->prepare("SELECT spa.*, b.bank_name AS live_bank_name, b.paybill_number AS live_paybill, b.account_hint 
+                           FROM school_payout_accounts spa 
+                           LEFT JOIN banks b ON spa.bank_id = b.id 
+                           WHERE spa.school_id = ? AND spa.status = 'active' 
+                           ORDER BY spa.is_default DESC, spa.id DESC LIMIT 1");
+    $pStmt->execute([$school_id]);
+    $school_payout = $pStmt->fetch();
+} catch (PDOException $e) {
+    error_log("Failed to fetch school payout: " . $e->getMessage());
 }
 ?>
 <!DOCTYPE html>
@@ -435,6 +584,165 @@ try {
                 <?php else: ?>
                     <p class="text-muted">Your withdrawal PIN is set and active. If you need to change it, please contact the system administrator.</p>
                 <?php endif; ?>
+            </div>
+        </div>
+
+        <!-- Disbursement & Payout Destination (M-Pesa B2B) -->
+        <div class="card mb-4" id="disbursementAccountSection">
+            <div class="card-header">
+                <span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">account_balance</span>
+                Disbursement &amp; Payout Account (M-Pesa B2B)
+            </div>
+            <div class="card-body">
+                <p class="mb-3">
+                    Configure your school's official disbursement destination. When withdrawing funds from your school balance, <strong>M-Pesa B2B</strong> will automatically send funds directly to this configured account.
+                </p>
+
+                <!-- Current Active Account Display -->
+                <?php if (!empty($school_payout)): ?>
+                    <div class="alert alert-success" style="border-radius: 16px; padding: 16px 20px; margin-bottom: 24px; background: #e6f4ea; border: 1px solid #ceead6; color: #137333;">
+                        <div class="d-flex align-items-center mb-2" style="display: flex; align-items: center; justify-content: space-between;">
+                            <div>
+                                <span class="material-symbols-outlined me-2" style="font-size: 22px; vertical-align: middle;">verified</span>
+                                <strong style="font-size: 15px;">Active Disbursement Destination</strong>
+                            </div>
+                            <span class="badge bg-success" style="border-radius: 6px; font-weight: 500;">Active Default</span>
+                        </div>
+                        <?php if ($school_payout['account_type'] === 'bank'): ?>
+                            <div style="font-size: 14px; line-height: 1.7; color: #202124;">
+                                <div><strong>Bank:</strong> <?php echo htmlspecialchars($school_payout['bank_name'] ?: ($school_payout['live_bank_name'] ?? 'Bank')); ?> (M-Pesa Paybill: <strong><?php echo htmlspecialchars($school_payout['bank_paybill'] ?: ($school_payout['live_paybill'] ?? '')); ?></strong>)</div>
+                                <div><strong>Account Number:</strong> <span style="font-family: monospace; font-size: 15px; font-weight: bold; background: #ffffff; padding: 2px 8px; border-radius: 6px; border: 1px solid #dadce0;"><?php echo htmlspecialchars($school_payout['account_number']); ?></span></div>
+                                <div><strong>Account Name:</strong> <?php echo htmlspecialchars($school_payout['account_name']); ?></div>
+                                <?php if (!empty($school_payout['branch_name'])): ?>
+                                    <div><strong>Branch:</strong> <?php echo htmlspecialchars($school_payout['branch_name']); ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php elseif ($school_payout['account_type'] === 'paybill'): ?>
+                            <div style="font-size: 14px; line-height: 1.7; color: #202124;">
+                                <div><strong>Destination:</strong> School Paybill</div>
+                                <div><strong>Paybill Number:</strong> <span style="font-family: monospace; font-size: 15px; font-weight: bold; background: #ffffff; padding: 2px 8px; border-radius: 6px; border: 1px solid #dadce0;"><?php echo htmlspecialchars($school_payout['business_shortcode']); ?></span></div>
+                                <div><strong>Account Reference:</strong> <?php echo htmlspecialchars($school_payout['account_number']); ?></div>
+                                <div><strong>Business Name:</strong> <?php echo htmlspecialchars($school_payout['account_name']); ?></div>
+                            </div>
+                        <?php elseif ($school_payout['account_type'] === 'till'): ?>
+                            <div style="font-size: 14px; line-height: 1.7; color: #202124;">
+                                <div><strong>Destination:</strong> Buy Goods Till</div>
+                                <div><strong>Till Number:</strong> <span style="font-family: monospace; font-size: 15px; font-weight: bold; background: #ffffff; padding: 2px 8px; border-radius: 6px; border: 1px solid #dadce0;"><?php echo htmlspecialchars($school_payout['business_shortcode']); ?></span></div>
+                                <div><strong>Store Name:</strong> <?php echo htmlspecialchars($school_payout['account_name']); ?></div>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="alert alert-warning" style="border-radius: 16px; padding: 16px 20px; margin-bottom: 24px;">
+                        <span class="material-symbols-outlined me-2" style="vertical-align: middle;">warning</span>
+                        <strong>No disbursement account set yet.</strong> Please configure your school bank account or paybill below to enable automatic M-Pesa B2B withdrawals.
+                    </div>
+                <?php endif; ?>
+
+                <form method="POST" id="payoutAccountForm" onsubmit="preparePayoutForm(this)">
+                    <input type="hidden" name="action" value="save_payout_account">
+                    <input type="hidden" name="account_name" id="final_account_name" value="">
+
+                    <!-- Destination Type Selector -->
+                    <div class="mb-4">
+                        <label class="form-label" style="font-weight: 500; margin-bottom: 10px;">Select Disbursement Type</label>
+                        <div class="d-flex gap-4 flex-wrap" style="display: flex; gap: 20px; flex-wrap: wrap;">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="account_type" id="type_bank" value="bank" <?php echo (empty($school_payout) || $school_payout['account_type'] === 'bank') ? 'checked' : ''; ?> onchange="switchPayoutType('bank')">
+                                <label class="form-check-label" for="type_bank" style="font-weight: 500; cursor: pointer;">
+                                    <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle;">account_balance</span> Bank Account
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="account_type" id="type_paybill" value="paybill" <?php echo (!empty($school_payout) && $school_payout['account_type'] === 'paybill') ? 'checked' : ''; ?> onchange="switchPayoutType('paybill')">
+                                <label class="form-check-label" for="type_paybill" style="font-weight: 500; cursor: pointer;">
+                                    <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle;">receipt_long</span> School Paybill
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="account_type" id="type_till" value="till" <?php echo (!empty($school_payout) && $school_payout['account_type'] === 'till') ? 'checked' : ''; ?> onchange="switchPayoutType('till')">
+                                <label class="form-check-label" for="type_till" style="font-weight: 500; cursor: pointer;">
+                                    <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle;">store</span> Buy Goods Till
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BANK ACCOUNT FIELDS -->
+                    <div id="bankFieldsSection" style="<?php echo (empty($school_payout) || $school_payout['account_type'] === 'bank') ? 'display: block;' : 'display: none;'; ?>">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Select Commercial Bank <span class="text-danger">*</span></label>
+                                <select class="form-select form-control" name="bank_id" id="schoolBankSelect" onchange="onBankSelectionChange(this)">
+                                    <option value="">-- Choose Your Bank --</option>
+                                    <?php foreach ($active_banks as $bank): ?>
+                                        <option value="<?php echo $bank['id']; ?>" 
+                                            data-paybill="<?php echo htmlspecialchars($bank['paybill_number']); ?>"
+                                            data-hint="<?php echo htmlspecialchars($bank['account_hint'] ?? ''); ?>"
+                                            <?php echo (!empty($school_payout) && $school_payout['bank_id'] == $bank['id']) ? 'selected' : ''; ?>>
+                                            <?php echo htmlspecialchars($bank['bank_name']); ?> (Paybill: <?php echo htmlspecialchars($bank['paybill_number']); ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <div id="bankPaybillHint" class="text-muted mt-1" style="font-size: 12px;"></div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Bank Account Number <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" name="account_number" id="schoolAccountNumber" placeholder="Enter school account number" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'bank') ? htmlspecialchars($school_payout['account_number']) : ''; ?>">
+                                <small class="text-muted" id="accountFormatHint"><?php echo (!empty($school_payout) && !empty($school_payout['account_hint'])) ? htmlspecialchars($school_payout['account_hint']) : 'The bank account number to credit via M-Pesa B2B'; ?></small>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Account Title / School Registered Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="bank_account_title" placeholder="e.g. Ndere Senior School Operations A/C" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'bank') ? htmlspecialchars($school_payout['account_name']) : htmlspecialchars($school_name); ?>">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Branch Name</label>
+                                <input type="text" class="form-control" name="branch_name" id="schoolBranchName" placeholder="e.g. Kisumu Branch (optional)" value="<?php echo (!empty($school_payout) && !empty($school_payout['branch_name'])) ? htmlspecialchars($school_payout['branch_name']) : ''; ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PAYBILL FIELDS -->
+                    <div id="paybillFieldsSection" style="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'paybill') ? 'display: block;' : 'display: none;'; ?>">
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label" style="font-weight: 500;">School Paybill Number <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" name="paybill_number" placeholder="e.g. 522123" pattern="[0-9]+" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'paybill') ? htmlspecialchars($school_payout['business_shortcode']) : ''; ?>">
+                                <small class="text-muted">PartyB for B2B Paybill transfer</small>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Account Reference <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" name="account_reference" placeholder="e.g. FEES or School Code" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'paybill') ? htmlspecialchars($school_payout['account_number']) : 'FEES'; ?>">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Registered Business Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="paybill_business_name" placeholder="Business name on Paybill" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'paybill') ? htmlspecialchars($school_payout['account_name']) : htmlspecialchars($school_name); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TILL FIELDS -->
+                    <div id="tillFieldsSection" style="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'till') ? 'display: block;' : 'display: none;'; ?>">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Buy Goods Till Number <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" name="till_number" placeholder="e.g. 123456" pattern="[0-9]+" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'till') ? htmlspecialchars($school_payout['business_shortcode']) : ''; ?>">
+                                <small class="text-muted">PartyB for B2B Buy Goods transfer</small>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label" style="font-weight: 500;">Store / Merchant Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="till_merchant_name" placeholder="Store name on Till" value="<?php echo (!empty($school_payout) && $school_payout['account_type'] === 'till') ? htmlspecialchars($school_payout['account_name']) : htmlspecialchars($school_name); ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" style="margin-top: 10px;">
+                        <span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">save</span> Save Disbursement Details
+                    </button>
+                </form>
             </div>
         </div>
 
@@ -1157,6 +1465,60 @@ try {
                 notificationSystem.error('Failed to check SMS balance');
             }
         }
+
+        // Payout / Disbursement JavaScript
+        function switchPayoutType(type) {
+            const bankSec = document.getElementById('bankFieldsSection');
+            const paybillSec = document.getElementById('paybillFieldsSection');
+            const tillSec = document.getElementById('tillFieldsSection');
+
+            bankSec.style.display = (type === 'bank') ? 'block' : 'none';
+            paybillSec.style.display = (type === 'paybill') ? 'block' : 'none';
+            tillSec.style.display = (type === 'till') ? 'block' : 'none';
+        }
+
+        function onBankSelectionChange(selectEl) {
+            const selected = selectEl.options[selectEl.selectedIndex];
+            const paybill = selected.getAttribute('data-paybill') || '';
+            const hint = selected.getAttribute('data-hint') || '';
+            const hintDisplay = document.getElementById('accountFormatHint');
+            const paybillDisplay = document.getElementById('bankPaybillHint');
+
+            if (paybill) {
+                paybillDisplay.innerHTML = 'M-Pesa B2B Paybill: <span class="badge bg-success" style="font-size: 11px;">' + paybill + '</span>';
+            } else {
+                paybillDisplay.textContent = '';
+            }
+
+            if (hint) {
+                hintDisplay.textContent = hint;
+            } else {
+                hintDisplay.textContent = 'Enter official school bank account number';
+            }
+        }
+
+        function preparePayoutForm(form) {
+            const type = document.querySelector('input[name="account_type"]:checked').value;
+            let accountName = '';
+
+            if (type === 'bank') {
+                accountName = document.getElementById('bank_account_title').value.trim();
+            } else if (type === 'paybill') {
+                accountName = document.getElementById('paybill_business_name').value.trim();
+            } else if (type === 'till') {
+                accountName = document.getElementById('till_merchant_name').value.trim();
+            }
+
+            document.getElementById('final_account_name').value = accountName;
+        }
+
+        // Initialize bank hint on page load if bank is selected
+        document.addEventListener('DOMContentLoaded', function() {
+            const bankSelect = document.getElementById('schoolBankSelect');
+            if (bankSelect && bankSelect.value) {
+                onBankSelectionChange(bankSelect);
+            }
+        });
     </script>
     <script src="../assets/js/notifications.js"></script>
 

@@ -191,6 +191,57 @@ if (is_dir($backup_path)) {
     $backup_files = array_slice($backup_files, 0, 10);
 }
 
+// Get commercial banks for M-Pesa B2B
+$banks = [];
+try {
+    $conn->query("CREATE TABLE IF NOT EXISTS banks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        bank_name VARCHAR(100) NOT NULL,
+        bank_code VARCHAR(20) DEFAULT NULL,
+        paybill_number VARCHAR(20) NOT NULL,
+        account_hint VARCHAR(150) DEFAULT NULL,
+        account_digits_min TINYINT UNSIGNED DEFAULT 6,
+        account_digits_max TINYINT UNSIGNED DEFAULT 20,
+        status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_paybill (paybill_number)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    // Pre-populate default Kenyan commercial banks if table is empty
+    $check_banks = $conn->query("SELECT COUNT(*) as count FROM banks");
+    if ($check_banks && ($b_row = $check_banks->fetch_assoc()) && $b_row['count'] == 0) {
+        $conn->query("INSERT INTO banks (bank_name, bank_code, paybill_number, account_hint, status) VALUES
+            ('Equity Bank', '68', '247247', '13-digit Account Number (e.g. 0123456789012)', 'active'),
+            ('KCB Bank Kenya', '01', '522522', '10-digit Account Number', 'active'),
+            ('Co-operative Bank of Kenya', '11', '400200', '14-digit Account Number', 'active'),
+            ('ABSA Bank Kenya', '03', '303030', '10-digit Account Number', 'active'),
+            ('NCBA Bank Kenya', '07', '888888', 'Account Number', 'active'),
+            ('Stanbic Bank Kenya', '31', '522533', '10-digit Account Number', 'active'),
+            ('Diamond Trust Bank (DTB)', '63', '516600', 'Account Number', 'active'),
+            ('Family Bank', '70', '222111', '12-digit Account Number', 'active'),
+            ('Standard Chartered Bank', '02', '329329', 'Account Number', 'active'),
+            ('I&M Bank', '61', '542542', 'Account Number', 'active'),
+            ('National Bank of Kenya (NBK)', '12', '625625', 'Account Number', 'active'),
+            ('Sidian Bank', '66', '111999', 'Account Number', 'active'),
+            ('Postbank Kenya', '28', '200999', 'Account Number', 'active'),
+            ('Prime Bank', '10', '982800', 'Account Number', 'active'),
+            ('Kingdom Bank', '74', '529901', 'Account Number', 'active'),
+            ('Credit Bank', '55', '972900', 'Account Number', 'active'),
+            ('Guaranty Trust Bank (GTBank)', '53', '910200', 'Account Number', 'active'),
+            ('SBM Bank Kenya', '26', '552800', 'Account Number', 'active')
+        ");
+    }
+
+    $banks_res = $conn->query("SELECT * FROM banks ORDER BY bank_name ASC");
+    if ($banks_res) {
+        $banks = $banks_res->fetch_all(MYSQLI_ASSOC);
+    }
+} catch (Exception $e) {
+    error_log("Failed to load banks: " . $e->getMessage());
+    $banks = [];
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action'])) {
         switch ($_POST['action']) {
@@ -465,10 +516,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $b2c_initiator_name = $_POST['b2c_initiator_name'] ?? '';
                     $b2c_initiator_password = $_POST['b2c_initiator_password'] ?? '';
                     $b2c_command_id = $_POST['b2c_command_id'] ?? 'SalaryPayment';
+                    $b2b_url = $_POST['b2b_url'] ?? '';
+                    $b2b_shortcode = $_POST['b2b_shortcode'] ?? '';
+                    $b2b_initiator_name = $_POST['b2b_initiator_name'] ?? '';
+                    $b2b_initiator_password = $_POST['b2b_initiator_password'] ?? '';
                     $transaction_type = $_POST['transaction_type'] ?? 'CustomerPayBillOnline';
                     $timeout = intval($_POST['timeout'] ?? 30);
                     
-                    // Create table if it doesn't exist
+                    // Create table if it doesn't exist (with B2B columns)
                     $conn->query("CREATE TABLE IF NOT EXISTS admin_mpesa_settings (
                         id INT PRIMARY KEY AUTO_INCREMENT,
                         environment VARCHAR(20) DEFAULT 'sandbox',
@@ -484,10 +539,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         b2c_initiator_name VARCHAR(100),
                         b2c_initiator_password VARCHAR(255),
                         b2c_command_id VARCHAR(50),
+                        b2b_url VARCHAR(255),
+                        b2b_shortcode VARCHAR(20),
+                        b2b_initiator_name VARCHAR(100),
+                        b2b_initiator_password VARCHAR(255),
                         transaction_type VARCHAR(50),
                         timeout INT DEFAULT 30,
                         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                     )");
+                    // Add B2B columns if upgrading an older table
+                    foreach (['b2b_url VARCHAR(255)', 'b2b_shortcode VARCHAR(20)', 'b2b_initiator_name VARCHAR(100)', 'b2b_initiator_password VARCHAR(255)'] as $colDef) {
+                        $colName = explode(' ', $colDef)[0];
+                        $conn->query("ALTER TABLE admin_mpesa_settings ADD COLUMN IF NOT EXISTS $colName " . substr($colDef, strlen($colName)+1));
+                    }
+                    // Blank password fields mean keep the currently saved secrets.
+                    $existingSecrets = $conn->query("SELECT b2c_initiator_password, b2b_initiator_password FROM admin_mpesa_settings ORDER BY id LIMIT 1");
+                    if ($existingSecrets && ($savedSecrets = $existingSecrets->fetch_assoc())) {
+                        if ($b2c_initiator_password === '') $b2c_initiator_password = $savedSecrets['b2c_initiator_password'] ?? '';
+                        if ($b2b_initiator_password === '') $b2b_initiator_password = $savedSecrets['b2b_initiator_password'] ?? '';
+                    }
                     
                     // Check if settings exist
                     $stmt = $conn->prepare("SELECT COUNT(*) as count FROM admin_mpesa_settings");
@@ -497,13 +567,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     
                     if ($row['count'] > 0) {
                         // Update existing settings
-                        $stmt = $conn->prepare("UPDATE admin_mpesa_settings SET environment = ?, callback_base_url = ?, consumer_key = ?, consumer_secret = ?, passkey = ?, business_shortcode = ?, stk_push_url = ?, auth_url = ?, b2c_url = ?, b2c_shortcode = ?, b2c_initiator_name = ?, b2c_initiator_password = ?, b2c_command_id = ?, transaction_type = ?, timeout = ? WHERE id = 1");
-                        $stmt->bind_param("ssssssssssssssi", $environment, $callback_base_url, $consumer_key, $consumer_secret, $passkey, $business_shortcode, $stk_push_url, $auth_url, $b2c_url, $b2c_shortcode, $b2c_initiator_name, $b2c_initiator_password, $b2c_command_id, $transaction_type, $timeout);
+                        $stmt = $conn->prepare("UPDATE admin_mpesa_settings SET environment = ?, callback_base_url = ?, consumer_key = ?, consumer_secret = ?, passkey = ?, business_shortcode = ?, stk_push_url = ?, auth_url = ?, b2c_url = ?, b2c_shortcode = ?, b2c_initiator_name = ?, b2c_initiator_password = ?, b2c_command_id = ?, b2b_url = ?, b2b_shortcode = ?, b2b_initiator_name = ?, b2b_initiator_password = ?, transaction_type = ?, timeout = ? WHERE id = 1");
+                        $stmt->bind_param("ssssssssssssssssssi", $environment, $callback_base_url, $consumer_key, $consumer_secret, $passkey, $business_shortcode, $stk_push_url, $auth_url, $b2c_url, $b2c_shortcode, $b2c_initiator_name, $b2c_initiator_password, $b2c_command_id, $b2b_url, $b2b_shortcode, $b2b_initiator_name, $b2b_initiator_password, $transaction_type, $timeout);
                         $stmt->execute();
                     } else {
                         // Insert new settings
-                        $stmt = $conn->prepare("INSERT INTO admin_mpesa_settings (environment, callback_base_url, consumer_key, consumer_secret, passkey, business_shortcode, stk_push_url, auth_url, b2c_url, b2c_shortcode, b2c_initiator_name, b2c_initiator_password, b2c_command_id, transaction_type, timeout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                        $stmt->bind_param("ssssssssssssssi", $environment, $callback_base_url, $consumer_key, $consumer_secret, $passkey, $business_shortcode, $stk_push_url, $auth_url, $b2c_url, $b2c_shortcode, $b2c_initiator_name, $b2c_initiator_password, $b2c_command_id, $transaction_type, $timeout);
+                        $stmt = $conn->prepare("INSERT INTO admin_mpesa_settings (environment, callback_base_url, consumer_key, consumer_secret, passkey, business_shortcode, stk_push_url, auth_url, b2c_url, b2c_shortcode, b2c_initiator_name, b2c_initiator_password, b2c_command_id, b2b_url, b2b_shortcode, b2b_initiator_name, b2b_initiator_password, transaction_type, timeout) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $stmt->bind_param("ssssssssssssssssssi", $environment, $callback_base_url, $consumer_key, $consumer_secret, $passkey, $business_shortcode, $stk_push_url, $auth_url, $b2c_url, $b2c_shortcode, $b2c_initiator_name, $b2c_initiator_password, $b2c_command_id, $b2b_url, $b2b_shortcode, $b2b_initiator_name, $b2b_initiator_password, $transaction_type, $timeout);
                         $stmt->execute();
                     }
                     
@@ -516,6 +586,97 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $success = "M-Pesa settings updated successfully!";
                 } catch (Exception $e) {
                     $error = "Error updating M-Pesa settings: " . $e->getMessage();
+                }
+                break;
+
+            case 'add_bank':
+                try {
+                    if (!validateCSRFLite($_POST['csrf_token'] ?? '')) {
+                        throw new Exception("Invalid CSRF token");
+                    }
+                    $bank_name = trim($_POST['bank_name'] ?? '');
+                    $paybill_number = trim($_POST['paybill_number'] ?? '');
+                    $bank_code = trim($_POST['bank_code'] ?? '');
+                    $account_hint = trim($_POST['account_hint'] ?? '');
+                    $status = in_array($_POST['status'] ?? 'active', ['active', 'inactive']) ? $_POST['status'] : 'active';
+
+                    if (empty($bank_name) || empty($paybill_number)) {
+                        throw new Exception("Bank name and Paybill number are required");
+                    }
+
+                    $stmt = $conn->prepare("INSERT INTO banks (bank_name, bank_code, paybill_number, account_hint, status) VALUES (?, ?, ?, ?, ?)");
+                    $stmt->bind_param("sssss", $bank_name, $bank_code, $paybill_number, $account_hint, $status);
+                    $stmt->execute();
+                    $success = "Bank '{$bank_name}' (Paybill: {$paybill_number}) added successfully!";
+
+                    $banks_res = $conn->query("SELECT * FROM banks ORDER BY bank_name ASC");
+                    if ($banks_res) $banks = $banks_res->fetch_all(MYSQLI_ASSOC);
+                } catch (Exception $e) {
+                    $error = "Error adding bank: " . $e->getMessage();
+                }
+                break;
+
+            case 'edit_bank':
+                try {
+                    if (!validateCSRFLite($_POST['csrf_token'] ?? '')) {
+                        throw new Exception("Invalid CSRF token");
+                    }
+                    $bank_id = intval($_POST['bank_id'] ?? 0);
+                    $bank_name = trim($_POST['bank_name'] ?? '');
+                    $paybill_number = trim($_POST['paybill_number'] ?? '');
+                    $bank_code = trim($_POST['bank_code'] ?? '');
+                    $account_hint = trim($_POST['account_hint'] ?? '');
+                    $status = in_array($_POST['status'] ?? 'active', ['active', 'inactive']) ? $_POST['status'] : 'active';
+
+                    if ($bank_id <= 0 || empty($bank_name) || empty($paybill_number)) {
+                        throw new Exception("Valid bank ID, bank name, and Paybill number are required");
+                    }
+
+                    $stmt = $conn->prepare("UPDATE banks SET bank_name = ?, bank_code = ?, paybill_number = ?, account_hint = ?, status = ? WHERE id = ?");
+                    $stmt->bind_param("sssssi", $bank_name, $bank_code, $paybill_number, $account_hint, $status, $bank_id);
+                    $stmt->execute();
+                    $success = "Bank '{$bank_name}' updated successfully!";
+
+                    $banks_res = $conn->query("SELECT * FROM banks ORDER BY bank_name ASC");
+                    if ($banks_res) $banks = $banks_res->fetch_all(MYSQLI_ASSOC);
+                } catch (Exception $e) {
+                    $error = "Error updating bank: " . $e->getMessage();
+                }
+                break;
+
+            case 'toggle_bank_status':
+                try {
+                    if (!validateCSRFLite($_POST['csrf_token'] ?? '')) {
+                        throw new Exception("Invalid CSRF token");
+                    }
+                    $bank_id = intval($_POST['bank_id'] ?? 0);
+                    $stmt = $conn->prepare("UPDATE banks SET status = IF(status = 'active', 'inactive', 'active') WHERE id = ?");
+                    $stmt->bind_param("i", $bank_id);
+                    $stmt->execute();
+                    $success = "Bank status updated!";
+
+                    $banks_res = $conn->query("SELECT * FROM banks ORDER BY bank_name ASC");
+                    if ($banks_res) $banks = $banks_res->fetch_all(MYSQLI_ASSOC);
+                } catch (Exception $e) {
+                    $error = "Error toggling bank status: " . $e->getMessage();
+                }
+                break;
+
+            case 'delete_bank':
+                try {
+                    if (!validateCSRFLite($_POST['csrf_token'] ?? '')) {
+                        throw new Exception("Invalid CSRF token");
+                    }
+                    $bank_id = intval($_POST['bank_id'] ?? 0);
+                    $stmt = $conn->prepare("DELETE FROM banks WHERE id = ?");
+                    $stmt->bind_param("i", $bank_id);
+                    $stmt->execute();
+                    $success = "Bank deleted successfully!";
+
+                    $banks_res = $conn->query("SELECT * FROM banks ORDER BY bank_name ASC");
+                    if ($banks_res) $banks = $banks_res->fetch_all(MYSQLI_ASSOC);
+                } catch (Exception $e) {
+                    $error = "Error deleting bank: " . $e->getMessage();
                 }
                 break;
         }
@@ -1181,6 +1342,98 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 grid-template-columns: 1fr;
             }
         }
+
+        /* Keep the bank directory clean and report-like, with clear column rules. */
+        #banksSection .banks-table-wrap {
+            background: #fff;
+            border: 1px solid #d8dee8;
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+
+        #banksSection .banks-table {
+            min-width: 760px;
+            border-collapse: collapse;
+            color: #263445;
+            font-size: 13px;
+        }
+
+        #banksSection .banks-table thead th {
+            padding: 13px 15px;
+            background: #eaf0f7;
+            color: #263445;
+            border: 1px solid #d8dee8;
+            border-bottom: 2px solid #bac7d8;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .045em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        #banksSection .banks-table tbody td {
+            padding: 12px 15px;
+            border: 1px solid #e1e6ed;
+            vertical-align: middle;
+        }
+
+        #banksSection .banks-table tbody tr:nth-child(even) { background: #f8fafc; }
+        #banksSection .banks-table tbody tr:hover { background: #eef5fc; }
+        #banksSection .banks-table .bank-name { font-weight: 600; white-space: nowrap; }
+        #banksSection .banks-table .bank-hint { min-width: 190px; color: #5f6b7a; }
+        #banksSection .banks-table .bank-actions { min-width: 230px; white-space: nowrap; }
+
+        @media (max-width: 768px) {
+            #banksSection .banks-table-wrap { border-radius: 6px; }
+        }
+
+        #currentSmsSettings .sms-settings-table,
+        #currentSmtpSettings .smtp-settings-table,
+        #currentMpesaSettings .mpesa-settings-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            color: #263445;
+            font-size: 13px;
+        }
+
+        #currentSmsSettings .sms-settings-table td,
+        #currentSmtpSettings .smtp-settings-table td,
+        #currentMpesaSettings .mpesa-settings-table td {
+            padding: 12px 16px;
+            border: 1px solid #d8dee8;
+            vertical-align: middle;
+        }
+
+        #currentSmsSettings .sms-settings-table tr:nth-child(even),
+        #currentSmtpSettings .smtp-settings-table tr:nth-child(even),
+        #currentMpesaSettings .mpesa-settings-table tr:nth-child(even) { background: #f8fafc; }
+        #currentSmsSettings .sms-settings-table tr:hover,
+        #currentSmtpSettings .smtp-settings-table tr:hover,
+        #currentMpesaSettings .mpesa-settings-table tr:hover { background: #eef5fc; }
+        #currentSmsSettings .sms-settings-table td:first-child,
+        #currentSmtpSettings .smtp-settings-table td:first-child,
+        #currentMpesaSettings .mpesa-settings-table td:first-child {
+            width: 32%;
+            background: #eaf0f7;
+            color: #263445;
+            white-space: nowrap;
+        }
+        #currentSmsSettings .sms-settings-table td:last-child,
+        #currentSmtpSettings .smtp-settings-table td:last-child,
+        #currentMpesaSettings .mpesa-settings-table td:last-child { overflow-wrap: anywhere; }
+        #currentSmsSettings .sms-secret, #currentSmtpSettings .smtp-secret, #currentMpesaSettings .mpesa-secret { display: inline-block; min-width: 8rem; font-family: monospace; letter-spacing: .08em; }
+        #currentSmsSettings .sms-toggle-icon, #currentSmtpSettings .smtp-toggle-icon, #currentMpesaSettings .mpesa-toggle-icon { font-size: 20px; line-height: 1; vertical-align: middle; }
+        #currentSmsSettings .btn, #currentSmtpSettings .btn, #currentMpesaSettings .btn { width: auto !important; margin-bottom: 0 !important; }
+
+        @media (max-width: 576px) {
+            #currentSmsSettings .sms-settings-table td,
+            #currentSmtpSettings .smtp-settings-table td,
+            #currentMpesaSettings .mpesa-settings-table td { padding: 10px; }
+            #currentSmsSettings .sms-settings-table td:first-child,
+            #currentSmtpSettings .smtp-settings-table td:first-child,
+            #currentMpesaSettings .mpesa-settings-table td:first-child { width: 42%; white-space: normal; }
+        }
     </style>
     <style>
         /* COMPLETE OVERRIDE - Disable Bootstrap form styles */
@@ -1573,7 +1826,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                     <div class="card mb-3" id="currentSmtpSettings" style="display: <?php echo !empty($smtp_settings) ? 'block' : 'none'; ?>; background: var(--bg-color); padding: 0; border-radius: 8px;">
                         <h5 class="mb-3" style="padding: 20px 20px 10px 20px;">Current SMTP Settings</h5>
                         <div class="table-responsive" style="width: 100%;">
-                            <table class="pdf-table" style="width: 100%;">
+                            <table class="smtp-settings-table">
                                 <tr>
                                     <td><strong>SMTP Host:</strong></td>
                                     <td><?php echo htmlspecialchars($smtp_settings['smtp_host'] ?? '-'); ?></td>
@@ -1589,9 +1842,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                                 <tr>
                                     <td><strong>SMTP Password:</strong></td>
                                     <td>
-                                        <span id="displayPassword">••••••••••••••••</span>
-                                        <button type="button" class="btn btn-sm btn-link" onclick="toggleDisplayPassword()" style="padding: 0; margin-left: 10px;">
-                                            <span class="material-symbols-outlined">visibility</span> id="displayPasswordIcon"></i>
+                                        <span id="displayPassword" class="smtp-secret" data-masked="true">••••••••••••••••</span>
+                                        <button type="button" class="btn btn-sm btn-link" aria-label="Show SMTP password" onclick="toggleDisplayPassword()" style="padding: 0; margin-left: 10px;">
+                                            <span id="displayPasswordIcon" class="material-symbols-outlined smtp-toggle-icon">visibility</span>
                                         </button>
                                     </td>
                                 </tr>
@@ -1730,11 +1983,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             <!-- Current SMS Settings -->
             <div class="card mb-4" id="currentSmsSettings" style="display: <?php echo !empty($sms_settings) ? 'block' : 'none'; ?>;">
                 <div class="card-header">
-                    <i class="fas fa-sms me-2"></i> Current SMS Settings
+                    <span class="material-symbols-outlined me-2" aria-hidden="true">sms</span> Current SMS Settings
                 </div>
                 <div class="card-body" style="padding: 0;">
                     <div class="table-responsive" style="width: 100%;">
-                        <table class="pdf-table" style="width: 100%;">
+                        <table class="sms-settings-table">
                             <tr>
                                 <td><strong>SMS Provider:</strong></td>
                                 <td><?php echo htmlspecialchars($sms_settings['sms_provider'] ?? '-'); ?></td>
@@ -1742,9 +1995,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             <tr>
                                 <td><strong>Mobitech API Key:</strong></td>
                                 <td>
-                                    <span id="displayMobitechKey">••••••••••••••••</span>
-                                    <button type="button" class="btn btn-sm btn-link" onclick="toggleMobitechKey()" style="padding: 0; margin-left: 10px;">
-                                        <span class="material-symbols-outlined">visibility</span> id="displayMobitechKeyIcon"></i>
+                                    <span id="displayMobitechKey" class="sms-secret" data-masked="true">••••••••••••••••</span>
+                                    <button type="button" class="btn btn-sm btn-link" aria-label="Show Mobitech API key" onclick="toggleMobitechKey()" style="padding: 0; margin-left: 10px;">
+                                        <span id="displayMobitechKeyIcon" class="material-symbols-outlined sms-toggle-icon">visibility</span>
                                     </button>
                                 </td>
                             </tr>
@@ -1755,9 +2008,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             <tr>
                                 <td><strong>Text SMS API Key:</strong></td>
                                 <td>
-                                    <span id="displayTextsmsKey">••••••••••••••••</span>
-                                    <button type="button" class="btn btn-sm btn-link" onclick="toggleTextsmsKey()" style="padding: 0; margin-left: 10px;">
-                                        <span class="material-symbols-outlined">visibility</span> id="displayTextsmsKeyIcon"></i>
+                                    <span id="displayTextsmsKey" class="sms-secret" data-masked="true">••••••••••••••••</span>
+                                    <button type="button" class="btn btn-sm btn-link" aria-label="Show Text SMS API key" onclick="toggleTextsmsKey()" style="padding: 0; margin-left: 10px;">
+                                        <span id="displayTextsmsKeyIcon" class="material-symbols-outlined sms-toggle-icon">visibility</span>
                                     </button>
                                 </td>
                             </tr>
@@ -1951,7 +2204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 </div>
                 <div class="card-body" style="padding: 0;">
                     <div class="table-responsive" style="width: 100%;">
-                        <table class="pdf-table" style="width: 100%;">
+                        <table class="mpesa-settings-table">
                             <tr>
                                 <td><strong>Environment:</strong></td>
                                 <td><?php echo htmlspecialchars($mpesa_settings['environment'] ?? '-'); ?></td>
@@ -1963,27 +2216,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             <tr>
                                 <td><strong>Consumer Key:</strong></td>
                                 <td>
-                                    <span id="displayConsumerKey">••••••••••••••••</span>
-                                    <button type="button" class="btn btn-sm btn-link" onclick="toggleConsumerKey()" style="padding: 0; margin-left: 10px;">
-                                        <span class="material-symbols-outlined">visibility</span> id="displayConsumerKeyIcon"></i>
+                                    <span id="displayConsumerKey" class="mpesa-secret" data-masked="true">••••••••••••••••</span>
+                                    <button type="button" class="btn btn-sm btn-link" aria-label="Show M-Pesa consumer key" onclick="toggleConsumerKey()" style="padding: 0; margin-left: 10px;">
+                                        <span id="displayConsumerKeyIcon" class="material-symbols-outlined mpesa-toggle-icon">visibility</span>
                                     </button>
                                 </td>
                             </tr>
                             <tr>
                                 <td><strong>Consumer Secret:</strong></td>
                                 <td>
-                                    <span id="displayConsumerSecret">••••••••••••••••</span>
-                                    <button type="button" class="btn btn-sm btn-link" onclick="toggleConsumerSecret()" style="padding: 0; margin-left: 10px;">
-                                        <span class="material-symbols-outlined">visibility</span> id="displayConsumerSecretIcon"></i>
+                                    <span id="displayConsumerSecret" class="mpesa-secret" data-masked="true">••••••••••••••••</span>
+                                    <button type="button" class="btn btn-sm btn-link" aria-label="Show M-Pesa consumer secret" onclick="toggleConsumerSecret()" style="padding: 0; margin-left: 10px;">
+                                        <span id="displayConsumerSecretIcon" class="material-symbols-outlined mpesa-toggle-icon">visibility</span>
                                     </button>
                                 </td>
                             </tr>
                             <tr>
                                 <td><strong>Passkey:</strong></td>
                                 <td>
-                                    <span id="displayPasskey">••••••••••••••••</span>
-                                    <button type="button" class="btn btn-sm btn-link" onclick="togglePasskey()" style="padding: 0; margin-left: 10px;">
-                                        <span class="material-symbols-outlined">visibility</span> id="displayPasskeyIcon"></i>
+                                    <span id="displayPasskey" class="mpesa-secret" data-masked="true">••••••••••••••••</span>
+                                    <button type="button" class="btn btn-sm btn-link" aria-label="Show M-Pesa passkey" onclick="togglePasskey()" style="padding: 0; margin-left: 10px;">
+                                        <span id="displayPasskeyIcon" class="material-symbols-outlined mpesa-toggle-icon">visibility</span>
                                     </button>
                                 </td>
                             </tr>
@@ -1998,6 +2251,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             <tr>
                                 <td><strong>B2C Initiator Name:</strong></td>
                                 <td><?php echo htmlspecialchars($mpesa_settings['b2c_initiator_name'] ?? '-'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>B2B URL:</strong></td>
+                                <td><?php echo htmlspecialchars($mpesa_settings['b2b_url'] ?? '-'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>B2B Shortcode (PartyA):</strong></td>
+                                <td><?php echo htmlspecialchars($mpesa_settings['b2b_shortcode'] ?? '-'); ?></td>
+                            </tr>
+                            <tr>
+                                <td><strong>B2B Initiator Name:</strong></td>
+                                <td><?php echo htmlspecialchars($mpesa_settings['b2b_initiator_name'] ?? '-'); ?></td>
                             </tr>
                             <tr>
                                 <td><strong>Last Updated:</strong></td>
@@ -2178,7 +2443,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             </div>
                             <div class="card-body" style="background: var(--bg-color); padding: 20px;">
                                 <label class="form-label">B2C Initiator Password</label>
-                                <input type="password" class="form-control" id="b2c_initiator_password" name="b2c_initiator_password" placeholder="Enter your B2C initiator password" value="<?php echo htmlspecialchars($mpesa_settings['b2c_initiator_password'] ?? ''); ?>">
+                                <input type="password" class="form-control" id="b2c_initiator_password" name="b2c_initiator_password" placeholder="Leave blank to keep the saved password">
                                 <small class="text-muted">Your B2C initiator password from Safaricom</small>
                             </div>
                         </div>
@@ -2192,6 +2457,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                                 <label class="form-label">B2C Command ID</label>
                                 <input type="text" class="form-control" id="b2c_command_id" name="b2c_command_id" placeholder="SalaryPayment" value="<?php echo htmlspecialchars($mpesa_settings['b2c_command_id'] ?? 'SalaryPayment'); ?>">
                                 <small class="text-muted">B2C transaction type (e.g., SalaryPayment, BusinessPayment)</small>
+                            </div>
+                        </div>
+
+                        <!-- B2B Settings Section -->
+                        <div class="card mb-4" style="border-left: 4px solid #34A853;">
+                            <div class="card-header" style="background: linear-gradient(135deg, #e8f5e9 0%, var(--bg-color) 100%);">
+                                <span class="material-symbols-outlined me-2" style="color:#34A853;">account_balance</span>
+                                <strong>M-Pesa B2B Settings (School Disbursements)</strong>
+                                <small class="text-muted d-block mt-1">Used for sending funds to school bank accounts, Paybills, or Buy Goods Tills via Daraja B2B API.</small>
+                            </div>
+                            <div class="card-body" style="background: var(--bg-color); padding: 20px;">
+                                <div class="row g-3">
+                                    <div class="col-md-12">
+                                        <label class="form-label fw-semibold">B2B API URL</label>
+                                        <input type="text" class="form-control" name="b2b_url" placeholder="https://sandbox.safaricom.co.ke/mpesa/b2b/v1/paymentrequest" value="<?php echo htmlspecialchars($mpesa_settings['b2b_url'] ?? ''); ?>">
+                                        <small class="text-muted">Daraja B2B payment endpoint (sandbox or production)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold">B2B Shortcode (PartyA) <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control" name="b2b_shortcode" placeholder="600991" value="<?php echo htmlspecialchars($mpesa_settings['b2b_shortcode'] ?? ''); ?>">
+                                        <small class="text-muted">Your organization's B2B shortcode — this is <strong>PartyA</strong> in the B2B request (different from B2C shortcode)</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold">B2B Initiator Name <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control" name="b2b_initiator_name" placeholder="testapi" value="<?php echo htmlspecialchars($mpesa_settings['b2b_initiator_name'] ?? ''); ?>">
+                                        <small class="text-muted">API operator username for B2B transactions</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold">B2B Initiator Password <span class="text-danger">*</span></label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="b2b_initiator_password" name="b2b_initiator_password" placeholder="Enter B2B initiator password" value="<?php echo htmlspecialchars($mpesa_settings['b2b_initiator_password'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                                            <button class="btn btn-outline-secondary" type="button" onclick="const field=document.getElementById('b2b_initiator_password'); field.type=field.type==='password'?'text':'password'; this.textContent=field.type==='password'?'Show':'Hide';">Show</button>
+                                        </div>
+                                        <small class="text-muted">Saved password is masked; use Show to reveal it. Leave unchanged to keep it.</small>
+                                    </div>
+                                </div>
+                                <div class="alert alert-info mt-3 mb-0" style="font-size:13px;">
+                                    <span class="material-symbols-outlined" style="font-size:16px; vertical-align:middle;">info</span>
+                                    <strong>Sandbox defaults:</strong> B2B Shortcode = <code>600991</code>, Initiator = <code>testapi</code>, Password = <code>Safaricom999!*!</code>.
+                                    B2B uses a <strong>different shortcode</strong> from B2C (B2C = 600997, B2B = 600991 in sandbox).
+                                </div>
                             </div>
                         </div>
 
@@ -2238,10 +2544,222 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                     </form>
                 </div>
             </div>
+
+            <!-- Commercial Banks & M-Pesa B2B Paybills -->
+            <div class="card mb-4" id="banksSection">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px;">
+                    <div>
+                        <span class="material-symbols-outlined me-2" style="vertical-align: middle;">account_balance</span>
+                        <strong>Commercial Banks &amp; M-Pesa B2B Paybills</strong>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="toggleAddBankForm()" style="border-radius: 20px; padding: 6px 16px;">
+                        <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle;">add</span> Add New Bank
+                    </button>
+                </div>
+                <div class="card-body" style="background: var(--bg-color); padding: 20px;">
+                    <p class="text-muted mb-3" style="font-size: 13px;">
+                        These commercial banks and official Paybill numbers enable automated <strong>M-Pesa B2B</strong> disbursements to school bank accounts. Schools select from these active banks in <strong>School Settings</strong>.
+                    </p>
+
+                    <!-- Add Bank Form -->
+                    <div id="addBankFormContainer" style="display: none; background: #ffffff; border: 1px solid #dadce0; border-radius: 16px; padding: 20px; margin-bottom: 20px;">
+                        <h5 style="margin-bottom: 16px; font-size: 16px; color: #202124;">
+                            <span class="material-symbols-outlined" style="vertical-align: middle; color: #1a73e8;">add_circle</span> Add Commercial Bank
+                        </h5>
+                        <form method="POST">
+                            <input type="hidden" name="action" value="add_bank">
+                            <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
+
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">Bank Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" name="bank_name" placeholder="e.g. Equity Bank" required style="border-radius: 20px;">
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">M-Pesa Paybill Number <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" name="paybill_number" placeholder="e.g. 247247" required pattern="[0-9]+" style="border-radius: 20px;">
+                                    <small class="text-muted">PartyB for B2B transfers</small>
+                                </div>
+                                <div class="col-md-2 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">Bank Code</label>
+                                    <input type="text" class="form-control" name="bank_code" placeholder="e.g. 68" style="border-radius: 20px;">
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">Status</label>
+                                    <select class="form-select" name="status" style="border-radius: 20px;">
+                                        <option value="active" selected>Active</option>
+                                        <option value="inactive">Inactive</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label" style="font-weight: 500;">Account Number Hint / Format</label>
+                                <input type="text" class="form-control" name="account_hint" placeholder="e.g. 13-digit Account Number (e.g. 0123456789012)" style="border-radius: 20px;">
+                                <small class="text-muted">Guidance shown to school accountants when configuring bank details</small>
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary" style="border-radius: 20px; padding: 8px 20px;">
+                                    <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle;">save</span> Save Bank
+                                </button>
+                                <button type="button" class="btn btn-secondary" onclick="toggleAddBankForm()" style="border-radius: 20px; padding: 8px 20px;">
+                                    Cancel
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Edit Bank Form -->
+                    <div id="editBankFormContainer" style="display: none; background: #ffffff; border: 2px solid #1a73e8; border-radius: 16px; padding: 20px; margin-bottom: 20px;">
+                        <h5 style="margin-bottom: 16px; font-size: 16px; color: #1a73e8;">
+                            <span class="material-symbols-outlined" style="vertical-align: middle;">edit</span> Edit Bank Details
+                        </h5>
+                        <form method="POST">
+                            <input type="hidden" name="action" value="edit_bank">
+                            <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
+                            <input type="hidden" name="bank_id" id="edit_bank_id" value="">
+
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">Bank Name <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" name="bank_name" id="edit_bank_name" required style="border-radius: 20px;">
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">M-Pesa Paybill Number <span class="text-danger">*</span></label>
+                                    <input type="text" class="form-control" name="paybill_number" id="edit_paybill_number" required pattern="[0-9]+" style="border-radius: 20px;">
+                                </div>
+                                <div class="col-md-2 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">Bank Code</label>
+                                    <input type="text" class="form-control" name="bank_code" id="edit_bank_code" style="border-radius: 20px;">
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="form-label" style="font-weight: 500;">Status</label>
+                                    <select class="form-select" name="status" id="edit_status" style="border-radius: 20px;">
+                                        <option value="active">Active</option>
+                                        <option value="inactive">Inactive</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label" style="font-weight: 500;">Account Number Hint / Format</label>
+                                <input type="text" class="form-control" name="account_hint" id="edit_account_hint" style="border-radius: 20px;">
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button type="submit" class="btn btn-primary" style="border-radius: 20px; padding: 8px 20px;">
+                                    <span class="material-symbols-outlined" style="font-size: 18px; vertical-align: middle;">check</span> Update Bank
+                                </button>
+                                <button type="button" class="btn btn-secondary" onclick="closeEditBankForm()" style="border-radius: 20px; padding: 8px 20px;">
+                                    Cancel
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Banks Table -->
+                    <div class="table-responsive banks-table-wrap">
+                        <table class="table mb-0 banks-table" style="margin: 0; font-family: inherit;">
+                            <thead>
+                                <tr>
+                                    <th>Bank Name</th>
+                                    <th>M-Pesa Paybill</th>
+                                    <th>Code</th>
+                                    <th>Account Hint</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (empty($banks)): ?>
+                                    <tr>
+                                        <td colspan="6" class="text-center py-4 text-muted">No banks registered yet. Click "Add New Bank" above.</td>
+                                    </tr>
+                                <?php else: ?>
+                                    <?php foreach ($banks as $b): ?>
+                                        <tr>
+                                            <td class="bank-name">
+                                                <span class="material-symbols-outlined me-1" style="font-size: 18px; vertical-align: middle; color: #5f6368;">account_balance</span>
+                                                <?php echo htmlspecialchars($b['bank_name']); ?>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-success" style="font-size: 13px; font-weight: 500; padding: 6px 10px; border-radius: 8px;">
+                                                    <?php echo htmlspecialchars($b['paybill_number']); ?>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <?php echo htmlspecialchars($b['bank_code'] ?: '-'); ?>
+                                            </td>
+                                            <td class="bank-hint">
+                                                <?php echo htmlspecialchars($b['account_hint'] ?: '-'); ?>
+                                            </td>
+                                            <td>
+                                                <?php if ($b['status'] === 'active'): ?>
+                                                    <span class="badge bg-primary" style="border-radius: 6px; font-weight: 500;">Active</span>
+                                                <?php else: ?>
+                                                    <span class="badge bg-secondary" style="border-radius: 6px; font-weight: 500;">Inactive</span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="bank-actions text-end">
+                                                <div style="display: inline-flex; gap: 6px;">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary" style="padding: 4px 10px; border-radius: 12px; font-size: 12px;" onclick='openEditBank(<?php echo json_encode($b); ?>)'>
+                                                        Edit
+                                                    </button>
+                                                    <form method="POST" style="display: inline;" onsubmit="return confirm('Toggle status for <?php echo htmlspecialchars($b['bank_name'], ENT_QUOTES); ?>?');">
+                                                        <input type="hidden" name="action" value="toggle_bank_status">
+                                                        <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
+                                                        <input type="hidden" name="bank_id" value="<?php echo $b['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary" style="padding: 4px 10px; border-radius: 12px; font-size: 12px;">
+                                                            <?php echo $b['status'] === 'active' ? 'Disable' : 'Enable'; ?>
+                                                        </button>
+                                                    </form>
+                                                    <form method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete <?php echo htmlspecialchars($b['bank_name'], ENT_QUOTES); ?>?');">
+                                                        <input type="hidden" name="action" value="delete_bank">
+                                                        <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
+                                                        <input type="hidden" name="bank_id" value="<?php echo $b['id']; ?>">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" style="padding: 4px 10px; border-radius: 12px; font-size: 12px;">
+                                                            Delete
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </main>
 
     <script>
+        function toggleAddBankForm() {
+            const el = document.getElementById('addBankFormContainer');
+            el.style.display = el.style.display === 'none' ? 'block' : 'none';
+            if (el.style.display === 'block') {
+                document.getElementById('editBankFormContainer').style.display = 'none';
+            }
+        }
+
+        function openEditBank(bank) {
+            document.getElementById('addBankFormContainer').style.display = 'none';
+            const editEl = document.getElementById('editBankFormContainer');
+            document.getElementById('edit_bank_id').value = bank.id;
+            document.getElementById('edit_bank_name').value = bank.bank_name;
+            document.getElementById('edit_paybill_number').value = bank.paybill_number;
+            document.getElementById('edit_bank_code').value = bank.bank_code || '';
+            document.getElementById('edit_account_hint').value = bank.account_hint || '';
+            document.getElementById('edit_status').value = bank.status || 'active';
+            editEl.style.display = 'block';
+            editEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function closeEditBankForm() {
+            document.getElementById('editBankFormContainer').style.display = 'none';
+        }
         function toggleSidebarSection(element) {
             element.classList.toggle('collapsed');
             const links = element.nextElementSibling;
@@ -2319,80 +2837,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             const passwordElement = document.getElementById('displayPassword');
             const iconElement = document.getElementById('displayPasswordIcon');
             const actualPassword = '<?php echo htmlspecialchars($smtp_settings['smtp_password'] ?? ''); ?>';
-            
-            if (passwordElement.textContent === '••••••••••••••••') {
-                passwordElement.textContent = actualPassword;
-                iconElement.classList.remove('fa-eye');
-                iconElement.classList.add('fa-eye-slash');
-            } else {
-                passwordElement.textContent = '••••••••••••••••';
-                iconElement.classList.remove('fa-eye-slash');
-                iconElement.classList.add('fa-eye');
-            }
+            const isMasked = passwordElement.dataset.masked === 'true';
+            passwordElement.textContent = isMasked ? actualPassword : '\u2022'.repeat(16);
+            passwordElement.dataset.masked = isMasked ? 'false' : 'true';
+            iconElement.textContent = isMasked ? 'visibility_off' : 'visibility';
         }
         
         function toggleMobitechKey() {
             const keyElement = document.getElementById('displayMobitechKey');
             const iconElement = document.getElementById('displayMobitechKeyIcon');
             const actualKey = '<?php echo htmlspecialchars($sms_settings['mobitech_api_key'] ?? ''); ?>';
-
-            if (keyElement.textContent === '••••••••••••••••') {
-                keyElement.textContent = actualKey;
-                iconElement.classList.remove('fa-eye');
-                iconElement.classList.add('fa-eye-slash');
-            } else {
-                keyElement.textContent = '••••••••••••••••';
-                iconElement.classList.remove('fa-eye-slash');
-                iconElement.classList.add('fa-eye');
-            }
+            const isMasked = keyElement.dataset.masked === 'true';
+            keyElement.textContent = isMasked ? actualKey : '\u2022'.repeat(16);
+            keyElement.dataset.masked = isMasked ? 'false' : 'true';
+            iconElement.textContent = isMasked ? 'visibility_off' : 'visibility';
         }
 
         function toggleConsumerKey() {
             const keyElement = document.getElementById('displayConsumerKey');
             const iconElement = document.getElementById('displayConsumerKeyIcon');
             const actualKey = '<?php echo htmlspecialchars($mpesa_settings['consumer_key'] ?? ''); ?>';
-
-            if (keyElement.textContent === '••••••••••••••••') {
-                keyElement.textContent = actualKey;
-                iconElement.classList.remove('fa-eye');
-                iconElement.classList.add('fa-eye-slash');
-            } else {
-                keyElement.textContent = '••••••••••••••••';
-                iconElement.classList.remove('fa-eye-slash');
-                iconElement.classList.add('fa-eye');
-            }
+            const isMasked = keyElement.dataset.masked === 'true';
+            keyElement.textContent = isMasked ? actualKey : '\u2022'.repeat(16);
+            keyElement.dataset.masked = isMasked ? 'false' : 'true';
+            iconElement.textContent = isMasked ? 'visibility_off' : 'visibility';
         }
 
         function toggleConsumerSecret() {
             const keyElement = document.getElementById('displayConsumerSecret');
             const iconElement = document.getElementById('displayConsumerSecretIcon');
             const actualKey = '<?php echo htmlspecialchars($mpesa_settings['consumer_secret'] ?? ''); ?>';
-
-            if (keyElement.textContent === '••••••••••••••••') {
-                keyElement.textContent = actualKey;
-                iconElement.classList.remove('fa-eye');
-                iconElement.classList.add('fa-eye-slash');
-            } else {
-                keyElement.textContent = '••••••••••••••••';
-                iconElement.classList.remove('fa-eye-slash');
-                iconElement.classList.add('fa-eye');
-            }
+            const isMasked = keyElement.dataset.masked === 'true';
+            keyElement.textContent = isMasked ? actualKey : '\u2022'.repeat(16);
+            keyElement.dataset.masked = isMasked ? 'false' : 'true';
+            iconElement.textContent = isMasked ? 'visibility_off' : 'visibility';
         }
 
         function togglePasskey() {
             const keyElement = document.getElementById('displayPasskey');
             const iconElement = document.getElementById('displayPasskeyIcon');
             const actualKey = '<?php echo htmlspecialchars($mpesa_settings['passkey'] ?? ''); ?>';
-
-            if (keyElement.textContent === '••••••••••••••••') {
-                keyElement.textContent = actualKey;
-                iconElement.classList.remove('fa-eye');
-                iconElement.classList.add('fa-eye-slash');
-            } else {
-                keyElement.textContent = '••••••••••••••••';
-                iconElement.classList.remove('fa-eye-slash');
-                iconElement.classList.add('fa-eye');
-            }
+            const isMasked = keyElement.dataset.masked === 'true';
+            keyElement.textContent = isMasked ? actualKey : '\u2022'.repeat(16);
+            keyElement.dataset.masked = isMasked ? 'false' : 'true';
+            iconElement.textContent = isMasked ? 'visibility_off' : 'visibility';
         }
 
         function selectMpesaEnvironment(env) {
@@ -2412,16 +2900,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             const keyElement = document.getElementById('displayTextsmsKey');
             const iconElement = document.getElementById('displayTextsmsKeyIcon');
             const actualKey = '<?php echo htmlspecialchars($sms_settings['textsms_api_key'] ?? ''); ?>';
-            
-            if (keyElement.textContent === '••••••••••••••••') {
-                keyElement.textContent = actualKey;
-                iconElement.classList.remove('fa-eye');
-                iconElement.classList.add('fa-eye-slash');
-            } else {
-                keyElement.textContent = '••••••••••••••••';
-                iconElement.classList.remove('fa-eye-slash');
-                iconElement.classList.add('fa-eye');
-            }
+            const isMasked = keyElement.dataset.masked === 'true';
+            keyElement.textContent = isMasked ? actualKey : '\u2022'.repeat(16);
+            keyElement.dataset.masked = isMasked ? 'false' : 'true';
+            iconElement.textContent = isMasked ? 'visibility_off' : 'visibility';
         }
         
         function triggerBackup() {

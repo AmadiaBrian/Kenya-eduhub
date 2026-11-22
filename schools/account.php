@@ -20,26 +20,20 @@ $school_id = $_SESSION['school_id'];
 $school_name = $_SESSION['school_name'] ?? 'School';
 
 $destination_labels = [
-    'phone' => 'Phone Number',
     'till' => 'Till Number',
     'paybill' => 'Paybill',
     'bank' => 'Bank Account',
     'other' => 'Other Source'
 ];
 
-// Get school phone number from database
-$school_phone = '';
+// Get the withdrawal PIN configured for the school.
 $school_withdrawal_pin = '';
 try {
-    $stmt = $pdo->prepare("SELECT phone, withdrawal_pin FROM schools WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT withdrawal_pin FROM schools WHERE id = ?");
     $stmt->execute([$school_id]);
-    $school_data = $stmt->fetch();
-    if ($school_data) {
-        $school_phone = $school_data['phone'];
-        $school_withdrawal_pin = $school_data['withdrawal_pin'];
-    }
+    $school_withdrawal_pin = $stmt->fetchColumn() ?: '';
 } catch (PDOException $e) {
-    error_log("Failed to fetch school phone: " . $e->getMessage());
+    error_log("Failed to fetch school withdrawal PIN: " . $e->getMessage());
 }
 
 // Get school account balance
@@ -93,6 +87,29 @@ try {
     $recent_withdrawals = $stmt->fetchAll();
 } catch (PDOException $e) {
     error_log("Failed to fetch recent withdrawals: " . $e->getMessage());
+}
+
+// Fetch active payout account configured in School Settings
+$saved_payout_account = null;
+try {
+    $pStmt = $pdo->prepare("SELECT spa.*, b.bank_name as live_bank_name, b.paybill_number as live_paybill, b.account_hint 
+                           FROM school_payout_accounts spa 
+                           LEFT JOIN banks b ON spa.bank_id = b.id 
+                           WHERE spa.school_id = ? AND spa.status = 'active' 
+                           ORDER BY spa.is_default DESC, spa.id DESC LIMIT 1");
+    $pStmt->execute([$school_id]);
+    $saved_payout_account = $pStmt->fetch();
+} catch (PDOException $e) {
+    error_log("Failed to fetch saved payout account: " . $e->getMessage());
+}
+
+// Fetch active commercial banks for custom bank selection
+$active_banks = [];
+try {
+    $bStmt = $pdo->query("SELECT * FROM banks WHERE status = 'active' ORDER BY bank_name ASC");
+    $active_banks = $bStmt->fetchAll();
+} catch (PDOException $e) {
+    error_log("Failed to fetch active banks: " . $e->getMessage());
 }
 
 // Generate CSRF token
@@ -202,9 +219,9 @@ if (empty($_SESSION['csrf_token'])) {
             width: 100%;
             border-collapse: collapse;
             background: white;
-            border: 2px solid #000;
+            border: 1px solid #e0e0e0;
             margin: 0;
-            font-family: 'Times New Roman', Times, serif;
+            font-family: inherit;
         }
 
         .table-responsive {
@@ -215,25 +232,24 @@ if (empty($_SESSION['csrf_token'])) {
         }
 
         .table thead {
-            background: #f0f0f0;
-            border-bottom: 2px solid #000;
+            background: #f8f9fa;
+            border-bottom: 2px solid #dee2e6;
         }
 
         .table thead th {
-            background: #f0f0f0;
-            border: 2px solid #000;
-            border-bottom: 2px solid #000;
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
             padding: 12px;
-            font-weight: bold;
-            color: #000;
+            font-weight: 600;
+            color: #202124;
             white-space: nowrap;
         }
 
         .table td {
             padding: 12px;
             font-size: 13px;
-            color: #000;
-            border: 2px solid #000;
+            color: #202124;
+            border: 1px solid #e8eaed;
         }
 
         .table tbody tr:nth-child(even) {
@@ -241,8 +257,47 @@ if (empty($_SESSION['csrf_token'])) {
         }
 
         .table tbody tr:hover {
-            background: #f8f9fa;
+            background: #f1f3f4;
         }
+
+        #recentWithdrawals .withdrawals-table-wrap {
+            background: #fff;
+            border: 1px solid #d8dee8;
+            border-radius: 8px;
+        }
+
+        #recentWithdrawals .withdrawals-table {
+            min-width: 820px;
+            border: 0;
+            color: #263445;
+            font-size: 13px;
+        }
+
+        #recentWithdrawals .withdrawals-table thead th {
+            padding: 13px 15px;
+            background: #eaf0f7;
+            color: #263445;
+            border: 1px solid #d8dee8;
+            border-bottom: 2px solid #bac7d8;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .045em;
+            text-transform: uppercase;
+        }
+
+        #recentWithdrawals .withdrawals-table tbody td {
+            padding: 12px 15px;
+            color: #263445;
+            border: 1px solid #e1e6ed;
+            vertical-align: middle;
+        }
+
+        #recentWithdrawals .withdrawals-table tbody tr:nth-child(even) { background: #f8fafc; }
+        #recentWithdrawals .withdrawals-table tbody tr:hover { background: #eef5fc; }
+        #recentWithdrawals .withdrawals-table td:nth-child(3),
+        #recentWithdrawals .withdrawals-table td:nth-child(5) { min-width: 190px; overflow-wrap: anywhere; }
+        #recentWithdrawals .withdrawals-table td:first-child,
+        #recentWithdrawals .withdrawals-table td:last-child { white-space: nowrap; }
 
         .btn-action {
             background: transparent;
@@ -267,21 +322,33 @@ if (empty($_SESSION['csrf_token'])) {
             border-radius: 4px;
             font-size: 12px;
             font-weight: 500;
-            color: #000;
+            color: #202124;
             background: #e8eaed;
-            border: 1px solid #000;
+            border: 1px solid #dadce0;
         }
         
         .badge-success {
             background: #e8f5e9;
             color: #137333;
-            border: 1px solid #137333;
+            border: 1px solid #ceead6;
         }
         
         .badge-info {
             background: #e8f0fe;
             color: #1967d2;
-            border: 1px solid #1967d2;
+            border: 1px solid #d2e3fc;
+        }
+
+        .badge-danger {
+            background: #fce8e6;
+            color: #c5221f;
+            border: 1px solid #fad2cf;
+        }
+
+        .badge-warning {
+            background: #fef7e0;
+            color: #b06000;
+            border: 1px solid #feefc3;
         }
         
         .btn-orange {
@@ -448,28 +515,42 @@ if (empty($_SESSION['csrf_token'])) {
         
         <!-- Balance Card -->
         <div class="balance-card">
-            <div class="balance-label">Current Balance</div>
+            <div class="balance-label">Current Account Balance</div>
             <div class="balance-amount">KES <?php echo number_format($school_balance, 2); ?></div>
+
+            <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-top: 12px; margin-bottom: 12px; padding: 12px 16px; background: rgba(255,255,255,0.15); border-radius: 12px;">
+                <div>
+                    <span style="font-size: 12px; opacity: 0.9;">Available to Withdraw:</span>
+                    <div style="font-size: 22px; font-weight: 600;">KES <?php echo number_format($available_to_withdraw, 2); ?></div>
+                </div>
+                <?php if ($pending_withdrawals > 0): ?>
+                    <div style="border-left: 1px solid rgba(255,255,255,0.3); padding-left: 20px;">
+                        <span style="font-size: 12px; opacity: 0.9;">Pending Withdrawals:</span>
+                        <div style="font-size: 22px; font-weight: 600; color: #ffeeba;">KES <?php echo number_format($pending_withdrawals, 2); ?></div>
+                    </div>
+                <?php endif; ?>
+            </div>
+
             <div class="balance-info">
-                <?php if (isset($updated_at)): ?>
+                <?php if (!empty($updated_at) && $updated_at !== '0000-00-00 00:00:00'): ?>
                     Last updated: <?php echo date('M d, Y H:i', strtotime($updated_at)); ?>
                 <?php else: ?>
-                    Account created: <?php echo isset($created_at) ? date('M d, Y H:i', strtotime($created_at)) : 'N/A'; ?>
+                    Account created: <?php echo (!empty($created_at) && $created_at !== '0000-00-00 00:00:00') ? date('M d, Y H:i', strtotime($created_at)) : 'N/A'; ?>
                 <?php endif; ?>
             </div>
             <div class="balance-info" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.3);">
-                <strong>Note:</strong> This balance only includes payments received through our system (M-Pesa). Cash payments and other payment methods are not reflected in this balance.
+                <strong>Note:</strong> Automated disbursements are powered by <strong>M-Pesa B2B</strong> directly to your commercial bank account, school paybill, or till.
             </div>
         </div>
         
         <!-- Withdrawal Section -->
         <div class="card">
-            <h2 class="card-title">Withdraw Funds</h2>
+            <h2 class="card-title">Withdraw Funds (M-Pesa B2B)</h2>
             
             <?php if (empty($school_withdrawal_pin)): ?>
-                <div class="alert alert-warning">
-                    <span class="material-symbols-outlined me-2">warning</span> 
-                    <strong>No withdrawal PIN set.</strong> Please set your withdrawal PIN in <a href="settings">Settings</a> before making withdrawals.
+                <div class="alert alert-warning" style="border-radius: 16px;">
+                    <span class="material-symbols-outlined me-2" style="vertical-align: middle;">warning</span> 
+                    <strong>No withdrawal PIN set.</strong> Please set your withdrawal PIN in <a href="settings">School Settings</a> before making withdrawals.
                 </div>
             <?php else: ?>
                 <button type="button" class="btn btn-orange" onclick="showPinVerification()" style="margin-bottom: 20px;">
@@ -478,17 +559,17 @@ if (empty($_SESSION['csrf_token'])) {
                 </button>
                 
                 <!-- PIN Verification Section -->
-                <div id="pinVerificationSection" style="display: none;">
-                    <div class="alert alert-info">
-                        <span class="material-symbols-outlined me-2">lock</span> Enter your withdrawal PIN to proceed
+                <div id="pinVerificationSection" style="display: none; background: #ffffff; border: 1px solid #dadce0; border-radius: 16px; padding: 24px; margin-bottom: 24px;">
+                    <div class="alert alert-info" style="border-radius: 12px;">
+                        <span class="material-symbols-outlined me-2" style="vertical-align: middle;">lock</span> Enter your 4-digit withdrawal PIN to proceed
                     </div>
-                    <div style="margin-bottom: 20px;">
+                    <div style="margin-bottom: 20px; max-width: 280px;">
                         <label for="withdrawalPin" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Withdrawal PIN</label>
-                        <input type="password" id="withdrawalPin" class="form-control" placeholder="Enter your 4-digit PIN" maxlength="4" style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
+                        <input type="password" id="withdrawalPin" class="form-control" placeholder="••••" maxlength="4" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 18px; letter-spacing: 6px; text-align: center;">
                     </div>
                     <div style="display: flex; gap: 15px;">
                         <button type="button" class="btn btn-orange" onclick="verifyWithdrawalPin()">
-                            <span class="material-symbols-outlined">check</span> Verify PIN
+                            <span class="material-symbols-outlined" style="vertical-align: middle;">check</span> Verify PIN
                         </button>
                         <button type="button" class="btn btn-secondary" onclick="hidePinVerification()">
                             Cancel
@@ -500,71 +581,140 @@ if (empty($_SESSION['csrf_token'])) {
                 <div id="withdrawalForm" style="display: none;">
                     <form id="withdrawalRequestForm">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <input type="hidden" name="payout_account_id" id="payout_account_id" value="<?php echo !empty($saved_payout_account) ? $saved_payout_account['id'] : ''; ?>">
                     
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
-                        <div>
-                            <label for="amount" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Amount (KES)</label>
-                            <input type="number" id="amount" name="amount" class="form-control" min="10" max="<?php echo $school_balance; ?>" required style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
-                            <small class="text-muted">Available: KES <?php echo number_format($school_balance, 2); ?></small>
+                        <!-- Saved Destination Card (If school configured a default payout account in Settings) -->
+                        <?php if (!empty($saved_payout_account)): ?>
+                            <div class="mb-3 p-3" style="background: #e6f4ea; border: 1px solid #ceead6; border-radius: 16px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                    <strong style="color: #137333; font-size: 15px;">
+                                        <span class="material-symbols-outlined" style="vertical-align: middle; font-size: 20px;">verified</span> 
+                                        Configured Disbursement Destination
+                                    </strong>
+                                    <a href="settings" style="font-size: 13px; color: #1a73e8; text-decoration: none;">Change in Settings &rarr;</a>
+                                </div>
+                                <div style="font-size: 14px; color: #202124; line-height: 1.6;">
+                                    <?php if ($saved_payout_account['account_type'] === 'bank'): ?>
+                                        <div><strong>Bank:</strong> <?php echo htmlspecialchars($saved_payout_account['bank_name'] ?: ($saved_payout_account['live_bank_name'] ?? 'Bank')); ?> (M-Pesa Paybill: <strong><?php echo htmlspecialchars($saved_payout_account['bank_paybill'] ?: ($saved_payout_account['live_paybill'] ?? '')); ?></strong>)</div>
+                                        <div><strong>Account Number:</strong> <span style="font-family: monospace; font-weight: bold; background: white; padding: 2px 8px; border-radius: 4px; border: 1px solid #dadce0;"><?php echo htmlspecialchars($saved_payout_account['account_number']); ?></span></div>
+                                        <div><strong>Account Name:</strong> <?php echo htmlspecialchars($saved_payout_account['account_name']); ?></div>
+                                    <?php elseif ($saved_payout_account['account_type'] === 'paybill'): ?>
+                                        <div><strong>Paybill:</strong> <?php echo htmlspecialchars($saved_payout_account['business_shortcode']); ?> | <strong>Account Reference:</strong> <?php echo htmlspecialchars($saved_payout_account['account_number']); ?></div>
+                                        <div><strong>Business Name:</strong> <?php echo htmlspecialchars($saved_payout_account['account_name']); ?></div>
+                                    <?php elseif ($saved_payout_account['account_type'] === 'till'): ?>
+                                        <div><strong>Buy Goods Till:</strong> <?php echo htmlspecialchars($saved_payout_account['business_shortcode']); ?> (<?php echo htmlspecialchars($saved_payout_account['account_name']); ?>)</div>
+                                    <?php endif; ?>
+                                </div>
+
+                                <div class="mt-3 pt-2" style="border-top: 1px solid rgba(0,0,0,0.06); display: flex; gap: 20px; flex-wrap: wrap;">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="destination_mode" id="mode_saved" value="saved" checked onchange="toggleDestinationMode('saved')">
+                                        <label class="form-check-label" for="mode_saved" style="font-weight: 500; cursor: pointer;">
+                                            Disburse to this configured destination
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="radio" name="destination_mode" id="mode_custom" value="custom" onchange="toggleDestinationMode('custom')">
+                                        <label class="form-check-label" for="mode_custom" style="font-weight: 500; cursor: pointer;">
+                                            Send to another destination
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php else: ?>
+                            <div class="alert alert-info mb-3" style="border-radius: 16px;">
+                                <span class="material-symbols-outlined me-2" style="vertical-align: middle;">info</span>
+                                <strong>Tip:</strong> You can save your default school bank account in <a href="settings">School Settings</a> for quick 1-click withdrawals.
+                            </div>
+                            <input type="hidden" name="destination_mode" value="custom">
+                        <?php endif; ?>
+
+                        <!-- Amount Field -->
+                        <div style="margin-bottom: 20px;">
+                            <label for="amount" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Withdrawal Amount (KES) <span class="text-danger">*</span></label>
+                            <input type="number" id="amount" name="amount" class="form-control" min="10" max="<?php echo $available_to_withdraw; ?>" required placeholder="Enter amount to withdraw" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
+                            <small class="text-muted" style="display: block; margin-top: 4px;">
+                                Maximum Available: <strong>KES <?php echo number_format($available_to_withdraw, 2); ?></strong>
+                                <?php if ($pending_withdrawals > 0): ?>
+                                    <span class="text-warning ms-1">(KES <?php echo number_format($pending_withdrawals, 2); ?> pending confirmation)</span>
+                                <?php endif; ?>
+                            </small>
                         </div>
-                        <div>
-                            <label for="destination_type" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Send To</label>
-                            <select id="destination_type" name="destination_type" class="form-control" required onchange="updateDestinationFields()" style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
-                                <option value="phone" selected>Phone Number</option>
-                                <option value="till">Till Number</option>
-                                <option value="paybill">Paybill</option>
-                                <option value="bank">Bank Account</option>
-                                <option value="other">Other Source</option>
-                            </select>
+
+                        <!-- Custom Destination Section -->
+                        <div id="customDestinationSection" style="<?php echo !empty($saved_payout_account) ? 'display: none;' : 'display: block;'; ?>">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                                <div>
+                                    <label for="destination_type" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Send To <span class="text-danger">*</span></label>
+                                    <select id="destination_type" name="destination_type" class="form-control" onchange="updateDestinationFields()" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 15px;">
+                                        <option value="bank" selected>Commercial Bank Account (via B2B Paybill)</option>
+                                        <option value="paybill">School Paybill</option>
+                                        <option value="till">Buy Goods Till</option>
+                                    </select>
+                                </div>
+                                <div id="bankSelectWrapper">
+                                    <label for="bank_id" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Select Commercial Bank <span class="text-danger">*</span></label>
+                                    <select id="bank_id" name="bank_id" class="form-control" onchange="onAccountBankChange(this)" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 15px;">
+                                        <option value="">-- Choose Commercial Bank --</option>
+                                        <?php foreach ($active_banks as $b): ?>
+                                            <option value="<?php echo $b['id']; ?>"
+                                                data-paybill="<?php echo htmlspecialchars($b['paybill_number']); ?>"
+                                                data-hint="<?php echo htmlspecialchars($b['account_hint'] ?? ''); ?>">
+                                                <?php echo htmlspecialchars($b['bank_name']); ?> (Paybill: <?php echo htmlspecialchars($b['paybill_number']); ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <small id="bankPaybillHint" class="text-muted" style="display: block; margin-top: 4px;"></small>
+                                </div>
+                            </div>
+                            
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+                                <div>
+                                    <label for="destination_name" id="destination_name_label" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Account Title / School Name</label>
+                                    <input type="text" id="destination_name" name="destination_name" class="form-control" value="<?php echo htmlspecialchars($school_name); ?>" placeholder="School name or recipient" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 15px;">
+                                </div>
+                                <div>
+                                    <label for="destination_account" id="destination_account_label" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Bank Account Number <span class="text-danger">*</span></label>
+                                    <input type="text" id="destination_account" name="destination_account" class="form-control" placeholder="Enter bank account number" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 15px;">
+                                    <small class="text-muted" id="destination_hint">Credited automatically by the bank via M-Pesa B2B</small>
+                                </div>
+                            </div>
+                            
+                            <div style="margin-bottom: 20px;">
+                                <label for="destination_extra" id="destination_extra_label" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Branch / Reference</label>
+                                <input type="text" id="destination_extra" name="destination_extra" class="form-control" placeholder="e.g. Branch name (optional)" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 25px; background: #ffffff; color: #202124; font-size: 15px;">
+                            </div>
                         </div>
-                    </div>
-                    
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
-                        <div>
-                            <label for="destination_name" id="destination_name_label" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Recipient Name</label>
-                            <input type="text" id="destination_name" name="destination_name" class="form-control" placeholder="Recipient name" style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
+                        
+                        <div style="margin-bottom: 20px;">
+                            <label for="notes" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Notes (Optional)</label>
+                            <textarea id="notes" name="notes" class="form-control" rows="2" placeholder="Optional withdrawal notes" style="width: 100%; padding: 12px 15px; border: 1px solid #dadce0; border-radius: 16px; background: #ffffff; color: #202124; font-size: 14px;"></textarea>
                         </div>
-                        <div>
-                            <label for="destination_account" id="destination_account_label" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Phone Number</label>
-                            <input type="text" id="destination_account" name="destination_account" class="form-control" placeholder="0712345678 or 254712345678" required style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
-                            <small class="text-muted" id="phone_hint" style="display: none;">Using school phone: <?php echo htmlspecialchars($school_phone ?? ''); ?></small>
+                        
+                        <div class="alert alert-info" style="border-radius: 16px; font-size: 13px;">
+                            <strong>M-Pesa B2B Disbursement:</strong> Bank transfers are processed instantly via the bank's M-Pesa B2B Paybill. School Paybills and Tills are routed through Daraja B2B. Balance is updated automatically upon Safaricom confirmation.
                         </div>
-                    </div>
+                        
+                        <div style="display: flex; gap: 15px;">
+                            <button type="submit" class="btn btn-orange">
+                                <span class="material-symbols-outlined" style="vertical-align: middle;">send</span> Withdraw Money
+                            </button>
+                            <button type="button" class="btn btn-secondary" onclick="hidePinVerification()">
+                                Cancel
+                            </button>
+                        </div>
+                    </form>
                     
-                    <div style="margin-bottom: 20px;">
-                        <label for="destination_extra" id="destination_extra_label" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Extra Details</label>
-                        <input type="text" id="destination_extra" name="destination_extra" class="form-control" placeholder="Optional extra instruction" style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;">
-                    </div>
-                    
-                    <div style="margin-bottom: 20px;">
-                        <label for="notes" style="display: block; margin-bottom: 8px; color: #202124; font-weight: 500;">Notes</label>
-                        <textarea id="notes" name="notes" class="form-control" rows="3" placeholder="Optional withdrawal note" style="width: 100%; padding: 12px 15px; border: 1px solid #e8eaed; border-radius: 25px; background: #ffffff; color: #202124; font-size: 16px;"></textarea>
-                    </div>
-                    
-                    <div class="alert alert-info">
-                        <strong>Note:</strong> Phone withdrawals are processed instantly via M-Pesa B2C. Other methods are saved as pending requests for manual processing.
-                    </div>
-                    
-                    <div style="display: flex; gap: 15px;">
-                        <button type="submit" class="btn btn-orange">
-                            <span class="material-symbols-outlined">send</span> Withdraw Money
-                        </button>
-                        <button type="button" class="btn btn-secondary" onclick="hidePinVerification()">
-                            Cancel
-                        </button>
-                    </div>
-                </form>
-                
-                <div id="withdrawalResult" style="margin-top: 20px;"></div>
-            </div>
+                    <div id="withdrawalResult" style="margin-top: 20px;"></div>
+                </div>
             <?php endif; ?>
         </div>
         
         <!-- Recent Withdrawals -->
-        <div class="card">
+        <div class="card" id="recentWithdrawals">
             <h2 class="card-title">Recent Withdrawals</h2>
-            <div class="table-responsive">
-                <table class="table">
+            <div class="table-responsive withdrawals-table-wrap">
+                <table class="table withdrawals-table">
                     <thead>
                         <tr>
                             <th>Reference</th>
@@ -841,75 +991,69 @@ if (empty($_SESSION['csrf_token'])) {
             }
         }
 
-        // Phone validation function
-        function validateMpesaPhone(phone) {
-            const cleanPhone = phone.replace(/[^0-9]/g, '');
-            
-            if (cleanPhone.length === 9 && /^[17]/.test(cleanPhone)) {
-                return '254' + cleanPhone;
-            }
-            if (cleanPhone.length === 10 && cleanPhone[0] === '0' && /^0[17]/.test(cleanPhone)) {
-                return '254' + cleanPhone.substring(1);
-            }
-            if (cleanPhone.length === 12 && cleanPhone.startsWith('254') && /^254[17]/.test(cleanPhone)) {
-                return cleanPhone;
-            }
-            
-            return null;
-        }
-
-        // Check withdrawal status function
+        // Check withdrawal status function (with safe interval termination)
         function checkWithdrawalStatus(withdrawalId) {
             let attempts = 0;
-            const maxAttempts = 20; // Check for up to 2 minutes (every 6 seconds)
+            // Poll B2B withdrawals for up to 10 minutes.
+            const maxAttempts = 30;
+            const pollInterval = 20000;
+
+            console.log('Starting B2B withdrawal status check for:', withdrawalId);
             
-            console.log('Starting withdrawal status check for:', withdrawalId);
-            
-            // Update modal to show checking status
-            updateWithdrawalModal('Processing Withdrawal', 'Your withdrawal request is being processed by M-Pesa.<br><br><small>We are checking for your withdrawal status...</small>', 'loading');
+            updateWithdrawalModal('Processing Withdrawal', 'Your withdrawal request is being processed by Safaricom M-Pesa.<br><br><small>Checking transaction status...</small>', 'loading');
             
             const checkInterval = setInterval(() => {
                 attempts++;
                 console.log(`Withdrawal status check attempt ${attempts}/${maxAttempts}`);
                 
+                if (attempts > maxAttempts) {
+                    clearInterval(checkInterval);
+                    console.log('Withdrawal status check timed out');
+                    updateWithdrawalModal('Awaiting Safaricom Confirmation', 'Your withdrawal has been submitted to M-Pesa.<br><br>Safaricom is processing it. Please check the <strong>Recent Withdrawals</strong> table below in a few minutes — it will update automatically when confirmed.', 'info');
+                    return;
+                }
+                
                 const formData = new FormData();
                 formData.append('withdrawal_id', withdrawalId);
+                formData.append('attempt', attempts);
                 
-                fetch('api/check_b2c_status.php', {
+                // Update modal message to show query status
+                const queryNote = attempts >= 5 ? '<br><small style="color:#888">Querying Safaricom for status...</small>' : '';
+                
+                fetch('api/check_b2b_status.php', {
                     method: 'POST',
                     body: formData
                 })
                 .then(response => response.json())
                 .then(data => {
-                    console.log('Withdrawal status response:', data);
-                    
                     if (data.found) {
-                        clearInterval(checkInterval);
-                        
                         if (data.status === 'success') {
+                            clearInterval(checkInterval);
                             console.log('Withdrawal successful:', data);
-                            updateWithdrawalModal('Withdrawal Successful!', 'Your withdrawal has been processed successfully.<br><br><strong>Receipt:</strong> ' + data.mpesa_receipt + '<br><strong>Amount:</strong> KES ' + data.amount, 'success');
-                            // Refresh page after 3 seconds to show updated balance
+                            updateWithdrawalModal('Withdrawal Successful!', 'Your disbursement has been processed successfully.<br><br><strong>M-Pesa Receipt:</strong> ' + (data.mpesa_receipt || 'Confirmed') + '<br><strong>Amount:</strong> KES ' + Number(data.amount).toLocaleString(), 'success');
                             setTimeout(() => {
                                 window.location.reload();
                             }, 3000);
                         } else if (data.status === 'failed') {
+                            clearInterval(checkInterval);
                             console.error('Withdrawal failed:', data);
-                            updateWithdrawalModal('Withdrawal Failed', data.error_message, 'error');
-                        } else {
-                            console.log('Withdrawal still pending:', data);
-                            // Continue checking - modal already shows loading state
+                            updateWithdrawalModal('Withdrawal Failed', data.error_message || 'Transaction could not be completed.', 'error');
+                        } else if (data.status === 'pending') {
+                            // Show whether a Safaricom status query was sent
+                            if (data.query_sent) {
+                                const qMsg = data.query_message ? '<br><small style="color:#34A853">✓ ' + data.query_message + '</small>' : '<br><small style="color:#34A853">✓ Transaction status query sent to Safaricom.</small>';
+                                updateWithdrawalModal('Processing Withdrawal', 'Your withdrawal request is being processed by Safaricom M-Pesa.<br><br><small>Attempt ' + attempts + '/' + maxAttempts + ' — checking status...' + qMsg + '</small>', 'loading');
+                            }
                         }
-                    } else if (attempts >= maxAttempts) {
+                    } else if (data.status === 'not_found') {
                         clearInterval(checkInterval);
-                        console.log('Withdrawal status check timed out');
-                        updateWithdrawalModal('Withdrawal Status Timeout', 'We could not confirm your withdrawal status within the expected time. Please check your withdrawal history or try again.', 'error');
+                        updateWithdrawalModal('Withdrawal Not Found', data.message || 'The withdrawal record was not found. It may have expired. Please check your Recent Withdrawals table.', 'info');
                     }
                 })
                 .catch(error => {
                     console.error('Error checking withdrawal status:', error);
                 });
-            }, 6000); // Check every 6 seconds
+            }, pollInterval);
         }
 
         // Withdrawal Form Handler
@@ -918,40 +1062,58 @@ if (empty($_SESSION['csrf_token'])) {
             
             const form = this;
             const submitBtn = form.querySelector('button[type="submit"]');
-            const destinationType = document.getElementById('destination_type').value;
-            const destinationAccount = document.getElementById('destination_account').value;
-            const destinationName = document.getElementById('destination_name').value;
-            const amount = document.getElementById('amount').value;
+            const amountInput = document.getElementById('amount');
+            const amount = parseFloat(amountInput.value);
+            const maxAvailable = parseFloat(amountInput.getAttribute('max') || '0');
             
-            console.log('=== B2C Withdrawal Request Started ===');
-            console.log('Destination Type:', destinationType);
-            console.log('Destination Account:', destinationAccount);
-            console.log('Destination Name:', destinationName);
-            console.log('Amount:', amount);
-            
-            // Validate phone number if phone withdrawal
-            if (destinationType === 'phone') {
-                const normalizedPhone = validateMpesaPhone(destinationAccount);
-                if (!normalizedPhone) {
-                    console.error('Phone validation failed for:', destinationAccount);
-                    updateWithdrawalModal('Invalid Phone Number', 'Please enter a valid Kenyan phone number (e.g., 07XXXXXXXX or 254XXXXXXXXX).', 'error');
+            if (isNaN(amount) || amount < 10) {
+                showWithdrawalModal('Invalid Amount', 'Minimum withdrawal amount is KES 10.', 'error');
+                return;
+            }
+
+            if (maxAvailable > 0 && amount > maxAvailable) {
+                showWithdrawalModal('Insufficient Balance', 'Requested amount (KES ' + amount.toLocaleString() + ') exceeds your available balance of KES ' + maxAvailable.toLocaleString() + '.', 'error');
+                return;
+            }
+
+            const mode = document.querySelector('input[name="destination_mode"]:checked')?.value || 'custom';
+            if (mode === 'saved') {
+                const savedId = document.getElementById('payout_account_id').value;
+                if (!savedId) {
+                    showWithdrawalModal('Configuration Required', 'No saved payout destination found. Please select "Send to another destination" or configure your account in Settings.', 'error');
                     return;
                 }
-                document.getElementById('destination_account').value = normalizedPhone;
-                console.log('Phone normalized to:', normalizedPhone);
+            } else {
+                document.getElementById('payout_account_id').value = '';
+                const destinationType = document.getElementById('destination_type').value;
+                const destinationAccount = document.getElementById('destination_account').value.trim();
+
+                if (destinationType === 'bank') {
+                    const bankId = document.getElementById('bank_id').value;
+                    if (!bankId) {
+                        showWithdrawalModal('Bank Selection Required', 'Please select your commercial bank from the dropdown list.', 'error');
+                        return;
+                    }
+                    if (!destinationAccount) {
+                        showWithdrawalModal('Account Number Required', 'Please enter your school bank account number.', 'error');
+                        return;
+                    }
+                } else {
+                    if (!destinationAccount) {
+                        showWithdrawalModal('Destination Required', 'Please enter the recipient Paybill or Till number.', 'error');
+                        return;
+                    }
+                }
             }
             
             // Show loading state
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<span class="material-symbols-outlined" style="animation: spin 1s linear infinite;">refresh</span> Processing...';
-            
-            // Show loading modal
-            showWithdrawalModal('Initiating Withdrawal', 'Please wait while we initiate your withdrawal request...', 'loading');
+            showWithdrawalModal('Initiating Withdrawal', 'Please wait while we dispatch your M-Pesa B2B disbursement request...', 'loading');
             
             const formData = new FormData(form);
-            console.log('Form data prepared, sending to server...');
             
-            fetch('payments/b2c/b2c_process.php', {
+            fetch('payments/b2b/b2b_process.php', {
                 method: 'POST',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest',
@@ -960,41 +1122,26 @@ if (empty($_SESSION['csrf_token'])) {
                 body: formData
             })
             .then(response => {
-                console.log('Server response status:', response.status);
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}: ${response.statusText}`);
                 }
                 return response.json();
             })
             .then(data => {
-                console.log('=== B2C Server Response ===');
-                console.log('Full response:', JSON.stringify(data, null, 2));
-                console.log('Success:', data.success);
-                console.log('Message:', data.message);
-                console.log('Reference Number:', data.reference_number);
-                console.log('Withdrawal ID:', data.withdrawal_id);
-                
+                console.log('=== B2B Server Response ===', data);
                 if (data.success) {
                     updateWithdrawalModal('Withdrawal Initiated', data.message + '<br><br><small>Reference: ' + data.reference_number + '</small>', 'info');
-                    console.log('Withdrawal ID:', data.withdrawal_id);
-                    
-                    // Start checking withdrawal status
                     if (data.withdrawal_id) {
                         checkWithdrawalStatus(data.withdrawal_id);
                     }
-                    
                     form.reset();
                 } else {
-                    console.error('=== B2C Withdrawal Failed ===');
-                    console.error('Error message:', data.message);
                     updateWithdrawalModal('Withdrawal Failed', data.message, 'error');
                 }
             })
             .catch(error => {
-                console.error('=== B2C Network Error ===');
-                console.error('Error name:', error.name);
-                console.error('Error message:', error.message);
-                updateWithdrawalModal('Network Error', 'Failed to connect to withdrawal server: ' + error.message + '. Please check your internet connection and try again.', 'error');
+                console.error('=== B2B Network Error ===', error);
+                updateWithdrawalModal('Network Error', 'Failed to connect to withdrawal server: ' + error.message + '. Please check your connection and try again.', 'error');
             })
             .finally(() => {
                 submitBtn.disabled = false;
@@ -1002,58 +1149,83 @@ if (empty($_SESSION['csrf_token'])) {
             });
         });
 
+        function toggleDestinationMode(mode) {
+            const customSec = document.getElementById('customDestinationSection');
+            if (customSec) {
+                customSec.style.display = (mode === 'custom') ? 'block' : 'none';
+            }
+            if (mode === 'saved') {
+                document.getElementById('payout_account_id').value = '<?php echo !empty($saved_payout_account) ? $saved_payout_account['id'] : ''; ?>';
+            } else {
+                document.getElementById('payout_account_id').value = '';
+            }
+        }
+
+        function onAccountBankChange(selectEl) {
+            const selected = selectEl.options[selectEl.selectedIndex];
+            const paybill = selected.getAttribute('data-paybill') || '';
+            const hint = selected.getAttribute('data-hint') || '';
+            const bankPaybillHint = document.getElementById('bankPaybillHint');
+            const destinationHint = document.getElementById('destination_hint');
+
+            if (paybill) {
+                bankPaybillHint.innerHTML = 'M-Pesa B2B Paybill: <span class="badge bg-success" style="font-size: 11px;">' + paybill + '</span>';
+            } else {
+                bankPaybillHint.textContent = '';
+            }
+
+            if (hint) {
+                destinationHint.textContent = hint;
+            } else {
+                destinationHint.textContent = 'Credited automatically by the bank via M-Pesa B2B';
+            }
+        }
+
         function updateDestinationFields() {
             const type = document.getElementById('destination_type').value;
+            const bankWrapper = document.getElementById('bankSelectWrapper');
             const nameLabel = document.getElementById('destination_name_label');
             const accountLabel = document.getElementById('destination_account_label');
             const extraLabel = document.getElementById('destination_extra_label');
             const nameInput = document.getElementById('destination_name');
             const accountInput = document.getElementById('destination_account');
             const extraInput = document.getElementById('destination_extra');
-            const phoneHint = document.getElementById('phone_hint');
-            const schoolPhone = '<?php echo htmlspecialchars($school_phone ?? ''); ?>';
-            const schoolName = '<?php echo htmlspecialchars($school_name ?? ''); ?>';
+            const destinationHint = document.getElementById('destination_hint');
+            const schoolName = <?php echo json_encode($school_name ?? ''); ?>;
 
-            const labels = {
-                phone: ['Recipient Name', 'Phone Number', 'Extra Details'],
-                till: ['Business Name', 'Till Number', 'Extra Details'],
-                paybill: ['Business Name', 'Paybill Number', 'Account Number / Name'],
-                bank: ['Bank Name', 'Account Number', 'Branch / Account Name'],
-                other: ['Recipient / Source Name', 'Destination Details', 'Extra Details']
-            };
-
-            const placeholders = {
-                phone: ['Recipient name', '0712345678 or 254712345678', 'Optional extra instruction'],
-                till: ['Business name', 'Till number', 'Optional extra instruction'],
-                paybill: ['Business name', 'Paybill number', 'Account number or name'],
-                bank: ['Bank name', 'Bank account number', 'Branch, account name, or bank code'],
-                other: ['Source or recipient name', 'Where the money should be sent', 'Any extra instruction']
-            };
-
-            const selectedLabels = labels[type] || ['Recipient / Institution Name', 'Destination Number / Account', 'Extra Details'];
-            const selectedPlaceholders = placeholders[type] || ['Name, business, bank, or institution', 'Phone, till, paybill, account, or source', 'Account name, branch, reason, or any extra instruction'];
-
-            nameLabel.textContent = selectedLabels[0];
-            accountLabel.textContent = selectedLabels[1];
-            extraLabel.textContent = selectedLabels[2];
-            nameInput.placeholder = selectedPlaceholders[0];
-            accountInput.placeholder = selectedPlaceholders[1];
-            extraInput.placeholder = selectedPlaceholders[2];
-
-            // If phone type, use school phone number and school name
-            if (type === 'phone' && schoolPhone) {
-                accountInput.value = schoolPhone;
-                accountInput.readOnly = false;
-                phoneHint.style.display = 'block';
-                phoneHint.textContent = 'School phone: ' + schoolPhone + ' | You can edit this if needed';
-                nameInput.value = schoolName;
-                nameInput.readOnly = false;
-            } else {
+            if (type === 'bank') {
+                if (bankWrapper) bankWrapper.style.display = 'block';
+                nameLabel.textContent = 'Account Title / School Registered Name';
+                accountLabel.textContent = 'Bank Account Number';
+                extraLabel.textContent = 'Branch Name (Optional)';
+                nameInput.placeholder = 'e.g. ' + schoolName;
+                accountInput.placeholder = 'Enter bank account number';
+                extraInput.placeholder = 'e.g. Branch name';
+                destinationHint.textContent = 'Credited automatically by the bank via M-Pesa B2B';
                 accountInput.value = '';
-                accountInput.readOnly = false;
-                phoneHint.style.display = 'none';
-                nameInput.value = '';
-                nameInput.readOnly = false;
+                nameInput.value = schoolName;
+            } else if (type === 'paybill') {
+                if (bankWrapper) bankWrapper.style.display = 'none';
+                nameLabel.textContent = 'Registered Business Name';
+                accountLabel.textContent = 'School Paybill Number';
+                extraLabel.textContent = 'Account Reference (e.g. FEES or School Code)';
+                nameInput.placeholder = 'Business name on Paybill';
+                accountInput.placeholder = 'e.g. 522123';
+                extraInput.placeholder = 'e.g. FEES';
+                destinationHint.textContent = 'PartyB for B2B Paybill transfer';
+                accountInput.value = '';
+                nameInput.value = schoolName;
+            } else if (type === 'till') {
+                if (bankWrapper) bankWrapper.style.display = 'none';
+                nameLabel.textContent = 'Store / Merchant Name';
+                accountLabel.textContent = 'Buy Goods Till Number';
+                extraLabel.textContent = 'Extra Details (Optional)';
+                nameInput.placeholder = 'Store name on Till';
+                accountInput.placeholder = 'e.g. 123456';
+                extraInput.placeholder = 'Optional note';
+                destinationHint.textContent = 'PartyB for B2B Buy Goods transfer';
+                accountInput.value = '';
+                nameInput.value = schoolName;
             }
         }
 

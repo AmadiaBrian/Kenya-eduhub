@@ -9,8 +9,8 @@ $partyB = "000000"; // Merchant's short code or till number
 $accountReference = "353353"; // A unique reference number for the transaction
 $requester = "254700000000"; // Phone number of the person making the request
 $remarks = "OK"; // Optional remarks for the transaction
-$queueTimeOutURL = "https://e876-105-161-99-82.ngrok-free.app/MPEsa-Daraja-Api/Paybiil_to_Paybill_Callback.php";
-$resultURL = "https://e876-105-161-99-82.ngrok-free.app/MPEsa-Daraja-Api/Paybiil_to_Paybill_Callback.php";
+$queueTimeOutURL = "https://6524-154-159-237-177.ngrok-free.app/kenyaeduhub/Mpesa/Paybiil_to_Paybill_Callback.php";
+$resultURL = "https://6524-154-159-237-177.ngrok-free.app/kenyaeduhub/Mpesa/Paybiil_to_Paybill_Callback.php";
 // Prepare the request body as an array
 $requestBody = array(
     'Initiator' => $initiator,
