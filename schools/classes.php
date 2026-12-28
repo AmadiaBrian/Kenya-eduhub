@@ -458,6 +458,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                 <table class="table">
                     <thead>
                         <tr>
+                            <th>Order</th>
                             <th>Class Name</th>
                             <th>Level</th>
                             <th>Capacity</th>
@@ -467,7 +468,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                         </tr>
                     </thead>
                     <tbody id="classesTable">
-                            <tr><td colspan="6" class="text-center">Loading...</td></tr>
+                            <tr><td colspan="7" class="text-center">Loading...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -487,6 +488,11 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                         <div class="mb-3">
                             <label class="form-label" style="font-size: 14px; color: #5f6368; font-weight: 500;">Class Name</label>
                             <input type="text" class="form-control" id="className" placeholder="e.g., Grade 1" required style="border-radius: 8px; border: 1px solid #dadce0;">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="classSortOrder" style="font-size: 14px; color: #5f6368; font-weight: 500;">Position in school progression</label>
+                            <input type="number" class="form-control" id="classSortOrder" min="1" step="1" required style="border-radius: 8px; border: 1px solid #dadce0;">
+                            <small class="text-muted">Use 1 for the first class. Existing classes will shift to make room.</small>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" style="font-size: 14px; color: #5f6368; font-weight: 500;">Capacity</label>
@@ -517,6 +523,11 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                             <input type="text" class="form-control" id="editClassName" required style="border-radius: 8px; border: 1px solid #dadce0;">
                         </div>
                         <div class="mb-3">
+                            <label class="form-label" for="editClassSortOrder" style="font-size: 14px; color: #5f6368; font-weight: 500;">Position in school progression</label>
+                            <input type="number" class="form-control" id="editClassSortOrder" min="1" step="1" required style="border-radius: 8px; border: 1px solid #dadce0;">
+                            <small class="text-muted">Use 1 for the first class. Other classes will be reordered automatically.</small>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label" style="font-size: 14px; color: #5f6368; font-weight: 500;">Capacity</label>
                             <input type="number" class="form-control" id="editClassCapacity" style="border-radius: 8px; border: 1px solid #dadce0;">
                         </div>
@@ -538,8 +549,11 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                 const data = await response.json();
                 if (data.success) {
                     const tbody = document.getElementById('classesTable');
-                    tbody.innerHTML = data.data.map(cls => `
+                    const classes = data.data;
+                    document.getElementById('classSortOrder').value = classes.length + 1;
+                    tbody.innerHTML = classes.map(cls => `
                         <tr>
+                            <td>${cls.sort_order}</td>
                             <td>${cls.class_name}</td>
                             <td>${cls.class_level}</td>
                             <td>${cls.capacity}</td>
@@ -574,9 +588,9 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                 const cells = row.querySelectorAll('td');
                 if (cells.length === 0) return;
                 
-                const className = cells[0].textContent.toLowerCase();
-                const classLevel = cells[1].textContent.toLowerCase();
-                const capacityValue = parseInt(cells[2].textContent);
+                const className = cells[1].textContent.toLowerCase();
+                const classLevel = cells[2].textContent.toLowerCase();
+                const capacityValue = parseInt(cells[3].textContent);
                 
                 const matchesSearch = className.includes(search) || classLevel.includes(search);
                 const matchesLevel = !level || classLevel.includes(level.toLowerCase());
@@ -597,7 +611,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
         // Export classes to CSV
         function exportClasses() {
             const rows = document.querySelectorAll('#classesTable tr');
-            let csvContent = 'Class Name,Level,Capacity,Streams,Students\n';
+            let csvContent = 'Order,Class Name,Level,Capacity,Streams,Students\n';
             
             rows.forEach(row => {
                 const cells = row.querySelectorAll('td');
@@ -608,7 +622,8 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                     cells[1].textContent,
                     cells[2].textContent,
                     cells[3].textContent,
-                    cells[4].textContent
+                    cells[4].textContent,
+                    cells[5].textContent
                 ].map(field => {
                     let text = String(field).trim();
                     text = text.replace(/"/g, '""');
@@ -636,9 +651,14 @@ $school_name = $_SESSION['school_name'] ?? 'School';
         }
         
         async function addClass() {
+            if (!document.getElementById('addClassForm').reportValidity()) {
+                return;
+            }
+
             const classData = {
                 class_name: document.getElementById('className').value,
-                capacity: document.getElementById('classCapacity').value
+                capacity: document.getElementById('classCapacity').value,
+                sort_order: document.getElementById('classSortOrder').value
             };
             
             try {
@@ -670,6 +690,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
                     if (cls) {
                         document.getElementById('editClassId').value = cls.id;
                         document.getElementById('editClassName').value = cls.class_name;
+                        document.getElementById('editClassSortOrder').value = cls.sort_order;
                         document.getElementById('editClassCapacity').value = cls.capacity;
                         new bootstrap.Modal(document.getElementById('editClassModal')).show();
                     }
@@ -680,11 +701,15 @@ $school_name = $_SESSION['school_name'] ?? 'School';
         }
         
         async function updateClass() {
+            if (!document.getElementById('editClassForm').reportValidity()) {
+                return;
+            }
+
             const classData = {
                 class_id: document.getElementById('editClassId').value,
                 class_name: document.getElementById('editClassName').value,
-                class_level: document.getElementById('editClassLevel').value,
-                capacity: document.getElementById('editClassCapacity').value
+                capacity: document.getElementById('editClassCapacity').value,
+                sort_order: document.getElementById('editClassSortOrder').value
             };
             
             try {

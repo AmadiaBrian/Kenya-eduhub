@@ -501,7 +501,7 @@ if ($selected_timetable_id) {
 // Get classes
 $classes = [];
 try {
-    $stmt = $pdo->prepare("SELECT * FROM classes WHERE school_id = ? ORDER BY class_name");
+    $stmt = $pdo->prepare("SELECT * FROM classes WHERE school_id = ? ORDER BY sort_order, class_name");
     $stmt->execute([$school_id]);
     $classes = $stmt->fetchAll();
 } catch (PDOException $e) {

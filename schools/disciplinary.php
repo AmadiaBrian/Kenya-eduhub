@@ -65,7 +65,7 @@ try {
 
 // Get classes for filter
 try {
-    $stmt = $pdo->prepare("SELECT * FROM classes WHERE school_id = ? ORDER BY class_name");
+    $stmt = $pdo->prepare("SELECT * FROM classes WHERE school_id = ? ORDER BY sort_order, class_name");
     $stmt->execute([$school_id]);
     $classes = $stmt->fetchAll();
 } catch (PDOException $e) {
@@ -74,7 +74,7 @@ try {
 
 // Get streams for filter (grouped by class for dynamic loading)
 try {
-    $stmt = $pdo->prepare("SELECT s.id, s.stream_name, s.class_id, c.class_name FROM streams s JOIN classes c ON s.class_id = c.id WHERE c.school_id = ? ORDER BY c.class_name, s.stream_name");
+    $stmt = $pdo->prepare("SELECT s.id, s.stream_name, s.class_id, c.class_name FROM streams s JOIN classes c ON s.class_id = c.id WHERE c.school_id = ? ORDER BY c.sort_order, c.class_name, s.stream_name");
     $stmt->execute([$school_id]);
     $streams = $stmt->fetchAll();
     

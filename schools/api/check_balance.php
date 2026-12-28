@@ -7,6 +7,7 @@ session_start();
 
 // Load config
 require_once __DIR__ . '/../../config.php';
+require_once __DIR__ . '/../../sms/sms_config.php';
 
 // Check authentication
 if (!isset($_SESSION['school_id']) || !isset($_SESSION['school_token'])) {
@@ -46,19 +47,22 @@ try {
         
         $api_key = $school['mobitech_api_key'];
         
-        // Call Mobitech balance API
+        // Use the Mobitech balance endpoint and POST format used by Admin Settings.
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, 'https://app.mobitechtechnologies.com/sms/getbalance');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             'h_api_key: ' . $api_key,
-            'Content-Type: application/json'
+            'Content-Type: application/json',
+            'Accept: application/json'
         ]);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['response_type' => 'json']));
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
         
         $response = curl_exec($ch);
         $error = curl_error($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
         
         if ($error) {
@@ -67,19 +71,28 @@ try {
         }
         
         $result = json_decode($response, true);
+        $balance_result = is_array($result) && isset($result[0]) && is_array($result[0])
+            ? $result[0]
+            : $result;
         
         error_log("Mobitech Balance API Response: " . print_r($result, true));
         
-        if (isset($result['credit_balance'])) {
-            echo json_encode(['success' => true, 'balance' => $result['credit_balance']]);
-        } elseif (isset($result['balance'])) {
-            echo json_encode(['success' => true, 'balance' => $result['balance']]);
-        } elseif (isset($result['Balance'])) {
-            echo json_encode(['success' => true, 'balance' => $result['Balance']]);
-        } elseif (isset($result['sms_balance'])) {
-            echo json_encode(['success' => true, 'balance' => $result['sms_balance']]);
+        $balance = $balance_result['credit_balance']
+            ?? $balance_result['balance']
+            ?? $balance_result['Balance']
+            ?? $balance_result['sms_balance']
+            ?? null;
+
+        if ($http_code >= 200 && $http_code < 300 && $balance !== null && $balance !== '') {
+            echo json_encode(['success' => true, 'balance' => $balance]);
         } else {
-            echo json_encode(['success' => false, 'error' => 'Invalid response from Mobitech API', 'raw' => $result]);
+            $api_error = is_array($balance_result)
+                ? ($balance_result['status_desc'] ?? $balance_result['message'] ?? null)
+                : null;
+            $error_message = $api_error
+                ? 'Mobitech API error: ' . $api_error
+                : 'Invalid response from Mobitech API (HTTP ' . $http_code . ')';
+            echo json_encode(['success' => false, 'error' => $error_message, 'raw' => $result]);
         }
         
     } elseif ($provider === 'textsms') {

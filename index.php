@@ -1790,6 +1790,446 @@ try {
             margin: 0 auto;
             padding: 0 1rem;
         }
+
+        /* Homepage hero: copy and statistics beside the school login image panel. */
+        .hero {
+            min-height: 0;
+            display: block;
+            padding: 64px 20px 72px;
+            background: #F0F4F9;
+            color: #202124;
+        }
+
+        .hero-layout {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 0.98fr 1.02fr;
+            align-items: center;
+            gap: 52px;
+        }
+
+        .hero-content {
+            max-width: none;
+            margin: 0;
+            padding: 0;
+            text-align: left;
+        }
+
+        .hero h1 {
+            max-width: 620px;
+            margin-bottom: 18px;
+            color: #202124;
+            font-family: var(--font-heading);
+            font-size: clamp(2.5rem, 4.5vw, 3.8rem);
+            font-weight: 700;
+            line-height: 1.12;
+            letter-spacing: -1.2px;
+            text-shadow: none;
+            animation: none;
+        }
+
+        .hero h1 em {
+            color: #FF6B35;
+            background: none;
+            -webkit-text-fill-color: currentColor;
+        }
+
+        .hero-subtitle {
+            max-width: 560px;
+            margin: 0 0 24px;
+            padding: 0;
+            color: #5f6368;
+            font-size: 16px;
+            line-height: 1.75;
+            opacity: 1;
+            text-shadow: none;
+            animation: none;
+        }
+
+        .hero-stats {
+            max-width: 570px;
+            margin: 24px 0 0;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            backdrop-filter: none;
+            animation: none;
+        }
+
+        .hero-stat {
+            min-height: 88px;
+            padding: 14px 16px;
+            text-align: left;
+            background: #fff;
+            border: 1px solid #e8eaed;
+            border-radius: 12px;
+        }
+
+        .hero-stat:hover {
+            transform: translateY(-2px);
+            background: #fff;
+        }
+
+        .hero-stat-number {
+            margin-bottom: 3px;
+            color: #FF6B35;
+            font-family: var(--font-body);
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: 0;
+            text-shadow: none;
+        }
+
+        .hero-stat-label {
+            color: #5f6368;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.7px;
+            text-shadow: none;
+        }
+
+        .hero .cta-buttons {
+            justify-content: flex-start;
+            margin-top: 24px;
+            padding: 0;
+            animation: none;
+        }
+
+        .hero .cta-btn {
+            min-height: 54px;
+            padding: 14px 22px;
+            justify-content: center;
+            gap: 10px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0;
+            box-shadow: 0 5px 14px rgba(32, 33, 36, 0.1);
+        }
+
+        .hero .cta-btn i {
+            font-size: 15px;
+        }
+
+        .hero .cta-btn.primary {
+            color: #fff;
+            background: #FF6B35;
+            border: 1px solid #FF6B35;
+            box-shadow: 0 7px 18px rgba(255, 107, 53, 0.24);
+        }
+
+        .hero .cta-btn.primary:hover {
+            color: #fff;
+            background: #e55a2b;
+            border-color: #e55a2b;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 22px rgba(255, 107, 53, 0.3);
+        }
+
+        .hero .cta-btn.secondary {
+            color: #202124;
+            background: #fff;
+            border: 1px solid #dadce0;
+            backdrop-filter: none;
+            box-shadow: none;
+        }
+
+        .hero .cta-btn.secondary:hover {
+            color: #FF6B35;
+            background: #fff;
+            border-color: #FF6B35;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 14px rgba(32, 33, 36, 0.08);
+        }
+
+        .hero .cta-btn:focus-visible {
+            outline: 3px solid rgba(255, 107, 53, 0.35);
+            outline-offset: 3px;
+        }
+
+        .hero-visual {
+            min-height: 470px;
+            position: relative;
+            overflow: hidden;
+            background: #008000;
+            border-radius: 22px;
+            box-shadow: 0 20px 48px rgba(32, 33, 36, 0.16);
+        }
+
+        .hero-slideshow {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+        }
+
+        .hero-slide {
+            position: absolute;
+            inset: 0;
+            width: auto;
+            height: auto;
+            opacity: 0;
+            transform: scale(1.025);
+            background-size: cover;
+            background-position: center 48%;
+            transition: opacity 1.25s ease, transform 6s ease;
+        }
+
+        .hero-slide.active {
+            opacity: 1;
+            transform: scale(1.08);
+        }
+
+        .hero-image-overlay {
+            position: absolute;
+            z-index: 1;
+            inset: 45% 0 0;
+            background: linear-gradient(transparent, rgba(32, 33, 36, 0.68));
+            pointer-events: none;
+        }
+
+        .hero-image-controls {
+            position: absolute;
+            z-index: 3;
+            top: 18px;
+            right: 18px;
+            display: flex;
+            gap: 8px;
+            padding: 9px 11px;
+            background: rgba(32, 33, 36, 0.38);
+            border-radius: 20px;
+        }
+
+        .hero-image-control {
+            width: 9px;
+            height: 9px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.68);
+            cursor: pointer;
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .hero-image-control[aria-current="true"] {
+            background: #FF6B35;
+            transform: scale(1.25);
+        }
+
+        .hero-image-caption {
+            position: absolute;
+            z-index: 2;
+            right: 20px;
+            bottom: 20px;
+            left: 20px;
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        }
+
+        .hero-image-caption-icon {
+            width: 46px;
+            height: 46px;
+            flex: 0 0 46px;
+            display: grid;
+            place-items: center;
+            color: #008000;
+            background: rgba(0, 128, 0, 0.1);
+            border-radius: 12px;
+        }
+
+        .hero-image-caption strong {
+            display: block;
+            margin-bottom: 3px;
+            color: #202124;
+            font-size: 15px;
+        }
+
+        .hero-image-caption span:last-child {
+            color: #5f6368;
+            font-size: 13px;
+        }
+
+        .dark-mode .hero { background: #1a1a1a; }
+        .dark-mode .hero h1 { color: #e8eaed; }
+        .dark-mode .hero-subtitle { color: #9aa0a6; }
+        .dark-mode .hero-stats { background: transparent; border: 0; }
+        .dark-mode .hero-stat { background: #2a2a2a; border-color: #3a3a3a; }
+        .dark-mode .hero-stat:hover { background: #2a2a2a; }
+        .dark-mode .hero-stat-label { color: #c5c8ca; }
+        .dark-mode .hero .cta-btn.secondary { color: #e8eaed; background: #2a2a2a; border-color: #3a3a3a; }
+        .dark-mode .hero .cta-btn.secondary:hover { color: #FF6B35; border-color: #FF6B35; }
+
+        @media (max-width: 900px) {
+            .hero-layout { grid-template-columns: 1fr; gap: 32px; }
+            .hero-content { max-width: 720px; }
+            .hero-visual { min-height: 400px; }
+        }
+
+        @media (max-width: 600px) {
+            .hero { padding: 42px 18px 52px; }
+            .hero h1 { font-size: 2.35rem; letter-spacing: -0.6px; }
+            .hero-stats { gap: 9px; }
+            .hero-stat { min-height: 80px; padding: 12px; }
+            .hero-stat-number { font-size: 23px; }
+            .hero-stat-label { font-size: 10px; letter-spacing: 0.4px; }
+            .hero .cta-buttons { align-items: stretch; flex-direction: column; }
+            .hero .cta-btn { width: 100%; }
+            .hero-visual { min-height: 320px; border-radius: 18px; }
+            .hero-image-caption { right: 12px; bottom: 12px; left: 12px; padding: 14px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .hero-slide,
+            .hero-image-control { transition: none; }
+        }
+
+        /* Platform impact metrics */
+        .stats.impact-section {
+            padding: 76px 20px 80px;
+            background: #F0F4F9;
+            border-top: 1px solid #e8eaed;
+        }
+
+        .impact-section .container {
+            max-width: 1180px;
+            padding: 0;
+        }
+
+        .impact-heading {
+            max-width: 720px;
+            margin: 0 auto 38px;
+            text-align: center;
+        }
+
+        .impact-eyebrow {
+            display: inline-block;
+            margin-bottom: 12px;
+            color: #008000;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .impact-section .section-title {
+            margin: 0 0 12px;
+            color: #202124;
+            font-size: clamp(28px, 3vw, 38px);
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        .impact-subtitle {
+            margin: 0;
+            color: #5f6368;
+            font-size: 16px;
+            line-height: 1.7;
+        }
+
+        .impact-section .stats-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .impact-section .stat-item {
+            min-height: 190px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: left;
+            background: #fff;
+            border: 1px solid #e8eaed;
+            border-radius: 14px;
+            box-shadow: 0 5px 18px rgba(32, 33, 36, 0.035);
+            transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .impact-section .stat-item:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255, 107, 53, 0.45);
+            box-shadow: 0 12px 26px rgba(32, 33, 36, 0.08);
+        }
+
+        .impact-icon {
+            width: 42px;
+            height: 42px;
+            margin-bottom: 18px;
+            display: grid;
+            place-items: center;
+            color: #008000;
+            background: rgba(0, 128, 0, 0.09);
+            border-radius: 11px;
+            font-size: 17px;
+        }
+
+        .impact-section .stat-item h3 {
+            margin: 0 0 7px;
+            color: #FF6B35;
+            font-size: 32px;
+            font-weight: 700;
+            line-height: 1.1;
+            letter-spacing: -0.5px;
+        }
+
+        .impact-section .stat-item p {
+            margin: 0;
+            color: #5f6368;
+            font-size: 13px;
+            font-weight: 600;
+            letter-spacing: 0.35px;
+            text-transform: uppercase;
+        }
+
+        .impact-note {
+            margin-top: 22px;
+            padding: 18px 22px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #5f6368;
+            background: rgba(255, 255, 255, 0.68);
+            border: 1px solid #e8eaed;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .impact-note i { color: #FF6B35; }
+
+        .dark-mode .stats.impact-section { background: #1a1a1a; border-top-color: #2a2a2a; }
+        .dark-mode .impact-section .section-title { color: #e8eaed; }
+        .dark-mode .impact-subtitle,
+        .dark-mode .impact-section .stat-item p { color: #9aa0a6; }
+        .dark-mode .impact-section .stat-item h3 { color: #FF6B35; }
+        .dark-mode .impact-section .stat-item { background: #2a2a2a; border-color: #3a3a3a; }
+        .dark-mode .impact-note { color: #c5c8ca; background: #222; border-color: #3a3a3a; }
+
+        @media (max-width: 900px) {
+            .impact-section .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 600px) {
+            .stats.impact-section { padding: 56px 18px; }
+            .impact-section .container { padding: 0; }
+            .impact-heading { margin-bottom: 28px; }
+            .impact-subtitle { font-size: 14px; }
+            .impact-section .stats-grid { gap: 12px; }
+            .impact-section .stat-item { min-height: 165px; padding: 18px 15px; }
+            .impact-icon { width: 38px; height: 38px; margin-bottom: 14px; }
+            .impact-section .stat-item h3 { font-size: 25px; }
+            .impact-section .stat-item p { font-size: 11px; }
+            .impact-note { align-items: flex-start; padding: 15px; font-size: 13px; }
+        }
     </style>
 </head>
 <body itemscope itemtype="https://schema.org/EducationalOrganization" class="light-mode">
@@ -1886,43 +2326,59 @@ try {
 
     <!-- Hero Section -->
     <header class="hero" role="banner">
-        <div class="hero-slideshow">
-            <div class="hero-slide active" style="background-image: url('assets/images/back.jpg');"></div>
-            <div class="hero-slide" style="background-image: url('assets/images/Anjeline-C0XI691E.jpg');"></div>
-        </div>
-        <div class="hero-overlay"></div>
-        <div class="hero-content">
-            <h1 itemprop="description" style="font-size: 36px; font-weight: 400; color: #ffffff; margin-bottom: 16px; text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);">Kenya's Complete Education Management Platform</h1>
-            <p class="hero-subtitle" style="font-size: 16px; color: #ffffff; margin-bottom: 32px; text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);">Connecting schools, students, parents, and teachers with comprehensive management tools and free educational resources for academic excellence.</p>
+        <div class="hero-layout">
+            <div class="hero-content">
+                <h1 itemprop="description">Kenya's Complete Education Management Platform</h1>
+                <p class="hero-subtitle">Connecting schools, students, parents, and teachers with comprehensive management tools and free educational resources for academic excellence.</p>
 
-            <div class="hero-stats">
-                <div class="hero-stat">
-                    <span class="hero-stat-number"><?php echo $total_users; ?>+</span>
-                    <span class="hero-stat-label">Active Students</span>
+                <div class="hero-stats">
+                    <div class="hero-stat">
+                        <span class="hero-stat-number"><?php echo $total_users; ?>+</span>
+                        <span class="hero-stat-label">Active Students</span>
+                    </div>
+                    <div class="hero-stat">
+                        <span class="hero-stat-number"><?php echo $total_resources; ?>+</span>
+                        <span class="hero-stat-label">Learning Resources</span>
+                    </div>
+                    <div class="hero-stat">
+                        <span class="hero-stat-number"><?php echo $total_downloads; ?>+</span>
+                        <span class="hero-stat-label">Downloads</span>
+                    </div>
+                    <div class="hero-stat">
+                        <span class="hero-stat-number">50+</span>
+                        <span class="hero-stat-label">Institutions</span>
+                    </div>
                 </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-number"><?php echo $total_resources; ?>+</span>
-                    <span class="hero-stat-label">Learning Resources</span>
-                </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-number"><?php echo $total_downloads; ?>+</span>
-                    <span class="hero-stat-label">Downloads</span>
-                </div>
-                <div class="hero-stat">
-                    <span class="hero-stat-number">50+</span>
-                    <span class="hero-stat-label">Institutions</span>
+
+                <div class="cta-buttons">
+                    <a href="auth/register" class="cta-btn primary">
+                        <i class="fas fa-download"></i>
+                        Download Free Resources
+                    </a>
+                    <a href="#" class="cta-btn secondary">
+                        <i class="fas fa-search"></i>
+                        Browse Past Papers
+                    </a>
                 </div>
             </div>
 
-            <div class="cta-buttons">
-                <a href="auth/register" class="cta-btn primary">
-                    <i class="fas fa-download"></i>
-                    Download Free Resources
-                </a>
-                <a href="#" class="cta-btn secondary">
-                    <i class="fas fa-search"></i>
-                    Browse Past Papers
-                </a>
+            <div class="hero-visual" aria-label="Kenya EduHub learning images">
+                <div class="hero-slideshow" aria-label="Students learning together">
+                    <div class="hero-slide active" aria-hidden="false" style="background-image: url('assets/images/back.jpg');"></div>
+                    <div class="hero-slide" aria-hidden="true" style="background-image: url('assets/images/Anjeline-C0XI691E.jpg');"></div>
+                </div>
+                <div class="hero-image-overlay"></div>
+                <div class="hero-image-controls" role="group" aria-label="Choose a hero image">
+                    <button class="hero-image-control" type="button" aria-label="Show first image" aria-current="true"></button>
+                    <button class="hero-image-control" type="button" aria-label="Show second image" aria-current="false"></button>
+                </div>
+                <div class="hero-image-caption">
+                    <span class="hero-image-caption-icon"><i class="fas fa-graduation-cap" aria-hidden="true"></i></span>
+                    <div>
+                        <strong>Learning works better together</strong>
+                        <span>Tools that connect classrooms, staff and families</span>
+                    </div>
+                </div>
             </div>
         </div>
     </header>
@@ -2061,34 +2517,48 @@ try {
     </section>
 
     <!-- Stats Section -->
-    <section class="stats" id="resources" aria-labelledby="stats-heading">
+    <section class="stats impact-section" id="resources" aria-labelledby="stats-heading">
         <div class="container">
-            <h2 id="stats-heading" class="section-title" style="font-size: 28px; font-weight: 400; color: var(--text-color); margin-bottom: 8px;">Platform Impact & Reach</h2>
+            <div class="impact-heading">
+                <span class="impact-eyebrow">Growing together</span>
+                <h2 id="stats-heading" class="section-title">Platform Impact &amp; Reach</h2>
+                <p class="impact-subtitle">A snapshot of the learners, schools and resources connected through Kenya EduHub.</p>
+            </div>
             <div class="stats-grid">
                 <div class="stat-item">
+                    <span class="impact-icon"><i class="fas fa-user-graduate" aria-hidden="true"></i></span>
                     <h3><?php echo $total_users; ?>+</h3>
                     <p>Active Users</p>
                 </div>
                 <div class="stat-item">
+                    <span class="impact-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
                     <h3><?php echo $total_resources; ?>+</h3>
                     <p>Free Resources</p>
                 </div>
                 <div class="stat-item">
+                    <span class="impact-icon"><i class="fas fa-download" aria-hidden="true"></i></span>
                     <h3><?php echo $total_downloads; ?>+</h3>
                     <p>Resource Downloads</p>
                 </div>
                 <div class="stat-item">
+                    <span class="impact-icon"><i class="fas fa-school" aria-hidden="true"></i></span>
                     <h3>50+</h3>
                     <p>Schools Connected</p>
                 </div>
                 <div class="stat-item">
+                    <span class="impact-icon"><i class="fas fa-chalkboard-teacher" aria-hidden="true"></i></span>
                     <h3>200+</h3>
                     <p>Teachers Active</p>
                 </div>
                 <div class="stat-item">
+                    <span class="impact-icon"><i class="fas fa-users" aria-hidden="true"></i></span>
                     <h3>1000+</h3>
                     <p>Parents Engaged</p>
                 </div>
+            </div>
+            <div class="impact-note">
+                <i class="fas fa-lightbulb" aria-hidden="true"></i>
+                <span>From school administration to everyday learning, the platform brings useful education tools into one connected experience.</span>
             </div>
         </div>
     </section>
@@ -2182,26 +2652,41 @@ try {
     <script>
         // Hero Slideshow
         document.addEventListener('DOMContentLoaded', function() {
-            const slides = document.querySelectorAll('.hero-slide');
+            const slideshow = document.querySelector('.hero-slideshow');
+            if (!slideshow) return;
+
+            const slides = Array.from(slideshow.querySelectorAll('.hero-slide'));
+            const controls = Array.from(document.querySelectorAll('.hero-image-control'));
+            if (!slides.length) return;
+
             let currentSlide = 0;
-            const slideInterval = 5000; // 5 seconds per slide
+            const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
             function showSlide(index) {
-                slides.forEach((slide, i) => {
-                    slide.classList.remove('active');
-                    if (i === index) {
-                        slide.classList.add('active');
+                currentSlide = index;
+                slides.forEach((slide, slideIndex) => {
+                    const isActive = slideIndex === currentSlide;
+                    slide.classList.toggle('active', isActive);
+                    slide.setAttribute('aria-hidden', String(!isActive));
+                    if (controls[slideIndex]) {
+                        controls[slideIndex].setAttribute('aria-current', String(isActive));
                     }
                 });
             }
 
             function nextSlide() {
-                currentSlide = (currentSlide + 1) % slides.length;
-                showSlide(currentSlide);
+                showSlide((currentSlide + 1) % slides.length);
             }
 
-            // Start slideshow
-            setInterval(nextSlide, slideInterval);
+            controls.forEach((control, index) => {
+                control.addEventListener('click', () => showSlide(index));
+            });
+
+            if (!reduceMotion && slides.length > 1) {
+                window.setInterval(() => {
+                    if (!document.hidden) nextSlide();
+                }, 5500);
+            }
         });
 
         // Add mobile menu functionality

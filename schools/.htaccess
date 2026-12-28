@@ -1,5 +1,10 @@
 RewriteEngine On
 
+# Keep the clean Payroll page route distinct from its payroll/ callback folder.
+RewriteRule ^payroll/?$ index.php?route=payroll [L,QSA]
+RewriteRule ^payroll/mpesa_helpers\.php$ - [F,L]
+RewriteRule ^payroll/(b2b|b2c)/ - [L]
+
 # Allow direct access to api directory
 RewriteRule ^api/ - [L]
 

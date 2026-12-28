@@ -52,7 +52,13 @@ function getPendingWithdrawalTotal(PDO $pdo, int $schoolId): float
 {
     $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM school_withdrawals WHERE school_id = ? AND status = 'pending'");
     $stmt->execute([$schoolId]);
-    return (float) $stmt->fetchColumn();
+    $pendingTotal = (float)$stmt->fetchColumn();
+    if ($pdo->query("SHOW TABLES LIKE 'employee_payroll_disbursements'")->fetchColumn()) {
+        $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM employee_payroll_disbursements WHERE school_id = ? AND status IN ('initiating','pending')");
+        $stmt->execute([$schoolId]);
+        $pendingTotal += (float)$stmt->fetchColumn();
+    }
+    return $pendingTotal;
 }
 
 function createWithdrawal(PDO $pdo, array $withdrawal): int

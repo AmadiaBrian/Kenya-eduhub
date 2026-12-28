@@ -154,6 +154,42 @@ try {
                         $stmt->execute([$title, $level, $subject, $type, $description, $filename, $file_hash, $user_id]);
                         
                         if ($stmt->rowCount() > 0) {
+                            $resourceId = (int) $pdo->lastInsertId();
+                            $uploaderStmt = $pdo->prepare('SELECT name, role FROM users WHERE id = ? LIMIT 1');
+                            $uploaderStmt->execute([(int) $user_id]);
+                            $uploader = $uploaderStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+                            $uploaderName = trim((string) ($uploader['name'] ?? 'Kenya EduHub'));
+                            if (($uploader['role'] ?? '') === 'admin') {
+                                $uploaderName .= ' (Admin)';
+                            }
+                            $resourceMessage = "A new learning resource is ready to explore.\n\n"
+                                . "Title: {$title}\n"
+                                . "Subject: {$subject}\n"
+                                . "Education level: {$level}\n"
+                                . "Format: {$type}\n\n"
+                                . "About this resource:\n{$description}\n\n"
+                                . "Uploaded by: {$uploaderName}\n"
+                                . "Open My Resources in your dashboard to view or download it.";
+
+                            try {
+                                $noticeStmt = $pdo->prepare("INSERT INTO notifications (user_id, message, type, resource_id, is_read, created_at)
+                                    SELECT id, ?, 'resource_upload', ?, 0, NOW() FROM users");
+                                $noticeStmt->execute([$resourceMessage, $resourceId]);
+                            } catch (Throwable $notificationError) {
+                                error_log('Could not create resource upload dashboard messages: ' . $notificationError->getMessage());
+                            }
+
+                            // Email platform users who opted into site updates.
+                            require_once __DIR__ . '/../includes/resource_upload_email_notifications.php';
+                            emailUsersAboutResourceUpload($pdo, [
+                                'title' => $title,
+                                'subject' => $subject,
+                                'level' => $level,
+                                'format' => $type,
+                                'description' => $description,
+                                'uploader' => $uploaderName,
+                            ]);
+
                             // Log successful upload
                             logActivity('UPLOAD_SUCCESS', 'Resource uploaded successfully', [
                                 'page' => 'api/upload.php',

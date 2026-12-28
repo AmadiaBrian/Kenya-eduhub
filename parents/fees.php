@@ -16,6 +16,11 @@ $calendar_status = getSchoolCalendarStatus($pdo, $school_id);
 $active_term = $calendar_status['current_term']['term_name'] ?? null;
 
 $selected_child_id = $_GET['child_id'] ?? null;
+$calendar_year = (int)($calendar_status['current_year'] ?? date('Y'));
+$fee_current_year = $calendar_year;
+$fee_year_options = [$fee_current_year];
+$requested_fee_year = filter_var($_GET['year'] ?? $fee_current_year, FILTER_VALIDATE_INT);
+$selected_fee_year = $fee_current_year;
 
 // Get children of this parent
 try {
@@ -38,13 +43,46 @@ try {
     $fee_data = [];
     $reminder_history = [];
     if ($selected_child_id) {
-        $stmt = $pdo->prepare("SELECT s.*, c.class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ?");
-        $stmt->execute([$selected_child_id]);
+        $stmt = $pdo->prepare("SELECT s.*, c.class_name FROM students s JOIN student_parents sp ON sp.student_id = s.id LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ? AND sp.parent_id = ? AND s.school_id = ? LIMIT 1");
+        $stmt->execute([$selected_child_id, $parent_id, $school_id]);
         $selected_child = $stmt->fetch();
         
         if ($selected_child) {
+            $stmt = $pdo->prepare(
+                "SELECT MAX(ay.year)
+                 FROM academic_years ay
+                 JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+                 WHERE ay.school_id = ? AND se.student_id = ? AND se.status = 'active'"
+            );
+            $stmt->execute([$school_id, $selected_child_id]);
+            $active_enrollment_year = $stmt->fetchColumn();
+            $fee_current_year = $active_enrollment_year ? (int)$active_enrollment_year : $calendar_year;
+
+            $admission_timestamp = !empty($selected_child['admission_date'])
+                ? strtotime($selected_child['admission_date'])
+                : false;
+            $admission_year = $admission_timestamp ? (int)date('Y', $admission_timestamp) : $fee_current_year;
+            $first_fee_year = max($fee_current_year - 2, min($admission_year, $fee_current_year));
+            $fee_year_options = range($fee_current_year, $first_fee_year);
+            $selected_fee_year = in_array($requested_fee_year, $fee_year_options, true)
+                ? $requested_fee_year
+                : $fee_year_options[0];
+            $current_year = $selected_fee_year;
             $class_id = $selected_child['class_id'];
-            $current_year = date('Y');
+
+            // Resolve this child's class for the selected academic year.
+            $stmt = $pdo->prepare(
+                "SELECT se.class_id
+                 FROM academic_years ay
+                 JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+                 WHERE ay.school_id = ? AND ay.year = ? AND se.student_id = ?
+                 LIMIT 1"
+            );
+            $stmt->execute([$school_id, $current_year, $selected_child_id]);
+            $year_class_id = $stmt->fetchColumn();
+            if ($year_class_id !== false && $year_class_id !== null) {
+                $class_id = (int)$year_class_id;
+            }
             
             // Get terms from database for current year
             $terms = [];
@@ -78,7 +116,7 @@ try {
             $stmt->execute([$selected_child_id, $current_year]);
             $payments = $stmt->fetchAll();
             
-            // Calculate term-wise balances (only Tuition fees)
+            // Calculate term-wise balances across every configured fee type.
             $term_balances = [];
             $year_total_fees = 0;
             $year_total_paid = 0;
@@ -86,19 +124,19 @@ try {
             foreach ($terms as $term) {
                 $term_fee = 0;
                 $term_paid = 0;
+                $configured_fee_types = [];
                 
-                // Get fee structure for this term (only Tuition)
                 foreach ($fee_structures as $fs) {
-                    if ($fs['term'] === $term && $fs['fee_type'] === 'Tuition') {
-                        $term_fee = $fs['amount'];
-                        break;
+                    if ($fs['term'] === $term) {
+                        $term_fee += (float)$fs['amount'];
+                        $configured_fee_types[$fs['fee_type']] = true;
                     }
                 }
                 
-                // Get payments for this term (only Tuition)
                 foreach ($payments as $payment) {
-                    if ($payment['term'] === $term && ($payment['fee_type'] === 'Tuition' || $payment['fee_type'] === null)) {
-                        $term_paid += $payment['amount'];
+                    $payment_fee_type = $payment['fee_type'] ?? 'Tuition';
+                    if ($payment['term'] === $term && isset($configured_fee_types[$payment_fee_type])) {
+                        $term_paid += (float)$payment['amount'];
                     }
                 }
                 
@@ -114,6 +152,90 @@ try {
                 $year_total_paid += $term_paid;
             }
             
+            // Carry earlier outstanding balances into the selected-year total.
+            $cumulative_fee_total = 0.0;
+            $cumulative_paid_total = 0.0;
+            $prior_year_balances = [];
+            $balance_years = array_values(array_filter(
+                $fee_year_options,
+                static function ($year) use ($current_year) { return $year <= $current_year; }
+            ));
+            $enrollment_year_classes = [];
+            if ($balance_years) {
+                $yearPlaceholders = implode(',', array_fill(0, count($balance_years), '?'));
+                $enrollmentStmt = $pdo->prepare(
+                    "SELECT ay.year, se.class_id
+                     FROM academic_years ay
+                     JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+                     WHERE ay.school_id = ? AND se.student_id = ? AND ay.year IN ($yearPlaceholders)"
+                );
+                $enrollmentStmt->execute(array_merge([$school_id, $selected_child_id], $balance_years));
+                foreach ($enrollmentStmt->fetchAll(PDO::FETCH_ASSOC) as $yearEnrollment) {
+                    if ($yearEnrollment['class_id'] !== null) {
+                        $enrollment_year_classes[(int)$yearEnrollment['year']] = (int)$yearEnrollment['class_id'];
+                    }
+                }
+            }
+
+            foreach ($balance_years as $balance_year) {
+                $balance_year = (int)$balance_year;
+                $balance_class_id = $enrollment_year_classes[$balance_year] ?? null;
+                if ($balance_year === (int)$current_year && !$balance_class_id) {
+                    $balance_class_id = (int)$class_id;
+                }
+                // Without a year-specific enrollment, don't guess an earlier class.
+                if (!$balance_class_id) {
+                    continue;
+                }
+
+                if ($balance_year === (int)$current_year) {
+                    $yearStructures = $fee_structures;
+                    $yearPayments = $payments;
+                } else {
+                    $yearStmt = $pdo->prepare(
+                        "SELECT term, fee_type, amount
+                         FROM fee_structure
+                         WHERE school_id = ? AND class_id = ? AND year = ?"
+                    );
+                    $yearStmt->execute([$school_id, $balance_class_id, $balance_year]);
+                    $yearStructures = $yearStmt->fetchAll(PDO::FETCH_ASSOC);
+
+                    $paymentStmt = $pdo->prepare(
+                        "SELECT term, fee_type, amount
+                         FROM fee_payments
+                         WHERE student_id = ? AND year = ? AND status = 'completed'"
+                    );
+                    $paymentStmt->execute([$selected_child_id, $balance_year]);
+                    $yearPayments = $paymentStmt->fetchAll(PDO::FETCH_ASSOC);
+                }
+
+                $configuredByTerm = [];
+                $yearFeeSubtotal = 0.0;
+                $yearPaidSubtotal = 0.0;
+                foreach ($yearStructures as $structure) {
+                    $configuredByTerm[$structure['term']][$structure['fee_type']] = true;
+                    $yearFeeSubtotal += (float)$structure['amount'];
+                }
+                foreach ($yearPayments as $payment) {
+                    $paymentFeeType = $payment['fee_type'] ?? 'Tuition';
+                    if (isset($configuredByTerm[$payment['term']][$paymentFeeType])) {
+                        $yearPaidSubtotal += (float)$payment['amount'];
+                    }
+                }
+                $cumulative_fee_total += $yearFeeSubtotal;
+                $cumulative_paid_total += $yearPaidSubtotal;
+                if ($balance_year < (int)$current_year && $yearStructures) {
+                    $prior_year_balances[] = [
+                        'year' => $balance_year,
+                        'fees' => $yearFeeSubtotal,
+                        'paid' => $yearPaidSubtotal,
+                        'balance' => $yearFeeSubtotal - $yearPaidSubtotal
+                    ];
+                }
+            }
+
+            $year_total_fees = $cumulative_fee_total;
+            $year_total_paid = $cumulative_paid_total;
             $year_balance = $year_total_fees - $year_total_paid;
             
             // Calculate fee structure payment status for all fee types
@@ -153,6 +275,7 @@ try {
                 'year_total_paid' => $year_total_paid,
                 'year_balance' => $year_balance,
                 'current_year' => $current_year,
+                'prior_year_balances' => $prior_year_balances,
                 'fee_structure_status' => $fee_structure_status
             ];
             
@@ -691,10 +814,10 @@ try {
         </div>
         
         <div class="card">
-            <h2 class="card-title">Select Child</h2>
+            <h2 class="card-title">Choose child and fee year</h2>
             <div class="filter-group">
                 <label for="child_id">Child</label>
-                <select class="form-control" id="child_id" name="child_id" onchange="window.location.href='fees?child_id='+this.value" style="background: var(--bg-color);">
+                <select class="form-control" id="child_id" name="child_id" onchange="updateFeeFilters()" style="background: var(--bg-color);">
                     <option value="">Select a child</option>
                     <?php foreach ($children as $child): ?>
                         <option value="<?php echo $child['id']; ?>" <?php echo $selected_child_id == $child['id'] ? 'selected' : ''; ?>>
@@ -702,6 +825,17 @@ try {
                         </option>
                     <?php endforeach; ?>
                 </select>
+            </div>
+            <div class="filter-group" style="margin-top: 15px;">
+                <label for="feeYearFilter">Academic year</label>
+                <select class="form-control" id="feeYearFilter" name="year" onchange="updateFeeFilters()" style="background: var(--bg-color);">
+                    <?php foreach ($fee_year_options as $fee_year_option): ?>
+                        <option value="<?php echo $fee_year_option; ?>" <?php echo $selected_fee_year === $fee_year_option ? 'selected' : ''; ?>>
+                            <?php echo $fee_year_option === $fee_current_year ? $fee_year_option . ' (current enrollment)' : $fee_year_option; ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <small style="display:block; margin-top:6px; color:#5f6368;">Balances use the selected year's class placement and payments.</small>
             </div>
             <?php if ($selected_child_id): ?>
             <div class="filter-group" style="margin-top: 15px;">
@@ -786,11 +920,7 @@ try {
                         <div class="filter-group">
                             <label for="payment_year">Year</label>
                             <select class="form-control" id="payment_year" name="year" onchange="updatePaymentAmount()">
-                                <?php
-                                $current_year = date('Y');
-                                for($y = $current_year; $y <= $current_year + 1; $y++): ?>
-                                    <option value="<?php echo $y; ?>" <?php echo $y == $current_year ? 'selected' : ''; ?>><?php echo $y; ?></option>
-                                <?php endfor; ?>
+                                <option value="<?php echo (int)$fee_data['current_year']; ?>" selected><?php echo (int)$fee_data['current_year']; ?></option>
                             </select>
                         </div>
                         <div class="filter-group">
@@ -836,7 +966,7 @@ try {
 
                     <!-- Year Total -->
                     <div class="fee-summary-item">
-                        <div class="fee-summary-label">Year Total Balance</div>
+                        <div class="fee-summary-label">Year Total Balance (including prior years)</div>
                         <div class="fee-summary-value <?php echo $fee_data['year_balance'] > 0 ? 'due' : 'paid'; ?>">
                             KES <?php echo number_format($fee_data['year_balance']); ?>
                         </div>
@@ -845,6 +975,28 @@ try {
                         </div>
                     </div>
                 </div>
+                <?php if (!empty($fee_data['prior_year_balances'])): ?>
+                    <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #dadce0;">
+                        <strong>Prior-year balances included</strong>
+                        <div class="table-responsive" style="margin-top: 8px;">
+                            <table class="table" style="margin-bottom: 0;">
+                                <thead>
+                                    <tr><th>Year</th><th>Fees</th><th>Paid</th><th>Balance</th></tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($fee_data['prior_year_balances'] as $prior_balance): ?>
+                                        <tr>
+                                            <td><?php echo (int)$prior_balance['year']; ?></td>
+                                            <td>KES <?php echo number_format($prior_balance['fees']); ?></td>
+                                            <td>KES <?php echo number_format($prior_balance['paid']); ?></td>
+                                            <td><strong>KES <?php echo number_format($prior_balance['balance']); ?></strong></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
             
             <div class="card" style="padding: 0;">
@@ -1003,6 +1155,15 @@ try {
     </main>
     
     <script>
+        function updateFeeFilters() {
+            const childId = document.getElementById('child_id').value;
+            const year = document.getElementById('feeYearFilter').value;
+            const params = new URLSearchParams();
+            if (childId) params.set('child_id', childId);
+            if (year) params.set('year', year);
+            window.location.href = `fees?${params.toString()}`;
+        }
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const mainContent = document.getElementById('mainContent');

@@ -35,7 +35,14 @@ $school_id = $_SESSION['school_id'];
 
 try {
     // Get current year and term
-    $current_year = date('Y');
+    $yearStmt = $pdo->prepare(
+        "SELECT MAX(ay.year) FROM academic_years ay
+         JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+         JOIN student_parents sp ON sp.student_id = se.student_id
+         WHERE ay.school_id = ? AND sp.parent_id = ? AND se.status = 'active'"
+    );
+    $yearStmt->execute([$school_id, $parent_id]);
+    $current_year = (int)($yearStmt->fetchColumn() ?: date('Y'));
     
     // Get terms from database for current year
     $terms = [];

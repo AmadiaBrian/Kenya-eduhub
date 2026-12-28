@@ -163,8 +163,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                           LIMIT 1) as grade_points
                   FROM academic_performance ap
                   JOIN students s ON ap.student_id = s.id
-                  LEFT JOIN classes c ON s.class_id = c.id
-                  LEFT JOIN streams st ON s.stream_id = st.id
+                  LEFT JOIN academic_years ay ON ay.school_id = s.school_id AND ay.year = ap.year
+                  LEFT JOIN student_enrollments se ON se.student_id = s.id AND se.school_id = s.school_id AND se.academic_year_id = ay.id
+                  LEFT JOIN classes c ON c.id = COALESCE(se.class_id, s.class_id)
+                  LEFT JOIN streams st ON st.id = COALESCE(se.stream_id, s.stream_id)
                   LEFT JOIN exam_types et ON ap.exam_type_id = et.id
                   WHERE s.school_id = ?";
         $params = [$school_id, $school_id];
@@ -172,8 +174,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Filter by teacher if teacher is logged in
         if ($teacher_id) {
             $query .= " AND (
-                s.class_id IN (SELECT class_id FROM teacher_subjects WHERE teacher_id = ?)
-                OR s.stream_id IN (SELECT stream_id FROM teachers WHERE id = ?)
+                COALESCE(se.class_id, s.class_id) IN (SELECT class_id FROM teacher_subjects WHERE teacher_id = ?)
+                OR COALESCE(se.stream_id, s.stream_id) IN (SELECT stream_id FROM teachers WHERE id = ?)
             )";
             $params[] = $teacher_id;
             $params[] = $teacher_id;
@@ -200,7 +202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($class_id) {
-            $query .= " AND s.class_id = ?";
+            $query .= " AND COALESCE(se.class_id, s.class_id) = ?";
             $params[] = $class_id;
         }
         

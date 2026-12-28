@@ -25,7 +25,7 @@ $current_year = $_GET['year'] ?? date('Y');
 
 // Get classes for this school
 try {
-    $stmt = $pdo->prepare("SELECT id, class_name FROM classes WHERE school_id = ? ORDER BY class_name");
+    $stmt = $pdo->prepare("SELECT id, class_name FROM classes WHERE school_id = ? ORDER BY sort_order, class_name");
     $stmt->execute([$school_id]);
     $classes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {

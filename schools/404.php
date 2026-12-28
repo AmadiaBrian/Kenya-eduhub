@@ -14,7 +14,7 @@ require_once __DIR__ . '/../config.php';
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
     <style>
         body {
-            background: #ffffff;
+            background: #F0F4F9;
             min-height: 100vh;
             display: flex;
             align-items: center;
@@ -69,5 +69,6 @@ require_once __DIR__ . '/../config.php';
             <span class="material-symbols-outlined">home</span> Go to Dashboard
         </a>
     </div>
+    <?php require_once __DIR__ . '/../includes/copywrite.php'; ?>
 </body>
 </html>

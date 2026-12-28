@@ -84,6 +84,12 @@ define('MPESA_SCHOOLS_B2C_RESULT_PATH', '/kenyaeduhub/schools/payments/b2c/b2c_r
 define('MPESA_SCHOOLS_B2B_TIMEOUT_PATH', '/kenyaeduhub/schools/payments/b2b/b2b_timeout.php');
 define('MPESA_SCHOOLS_B2B_RESULT_PATH', '/kenyaeduhub/schools/payments/b2b/b2b_result.php');
 
+// Payroll disbursement callbacks (kept separate from school account withdrawals)
+define('MPESA_SCHOOLS_PAYROLL_B2C_TIMEOUT_PATH', '/kenyaeduhub/schools/payroll/b2c/timeout.php');
+define('MPESA_SCHOOLS_PAYROLL_B2C_RESULT_PATH', '/kenyaeduhub/schools/payroll/b2c/result.php');
+define('MPESA_SCHOOLS_PAYROLL_B2B_TIMEOUT_PATH', '/kenyaeduhub/schools/payroll/b2b/timeout.php');
+define('MPESA_SCHOOLS_PAYROLL_B2B_RESULT_PATH', '/kenyaeduhub/schools/payroll/b2b/result.php');
+
 // Finance Managers B2C callbacks
 define('MPESA_FINANCE_B2C_TIMEOUT_PATH', '/kenyaeduhub/finance-managers/b2c/b2c_timeout.php');
 define('MPESA_FINANCE_B2C_RESULT_PATH', '/kenyaeduhub/finance-managers/b2c/b2c_result.php');

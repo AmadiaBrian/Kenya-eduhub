@@ -1964,14 +1964,12 @@ $csrf_token = generateCSRFLite();
                             $filePath = $resource['filename'] ?? $resource['file_path'] ?? $resource['file'] ?? '';
                             $fileType = strtoupper(pathinfo($filePath, PATHINFO_EXTENSION) ?? 'FILE');
                             
-                            // Fallback to subject if no file extension
-                            if (empty($fileType) || $fileType == 'FILE') {
-                                $subject = strtolower($resource['subject'] ?? '');
-                                if (strpos($subject, 'pdf') !== false) $fileType = 'PDF';
-                                elseif (strpos($subject, 'doc') !== false) $fileType = 'DOC';
-                                elseif (strpos($subject, 'ppt') !== false) $fileType = 'PPT';
-                                elseif (strpos($subject, 'xls') !== false) $fileType = 'XLS';
-                                else $fileType = 'FILE';
+                            // Use the saved resource type if an older filename has no extension.
+                            if (!in_array($fileType, ['PDF', 'DOC', 'DOCX', 'PPT', 'PPTX', 'XLS', 'XLSX', 'TXT'], true)) {
+                                $fileType = strtoupper(trim((string) ($resource['type'] ?? 'FILE')));
+                            }
+                            if (!in_array($fileType, ['PDF', 'DOC', 'DOCX', 'PPT', 'PPTX', 'XLS', 'XLSX', 'TXT'], true)) {
+                                $fileType = 'FILE';
                             }
                             
                             $iconClass = 'fa-file';
@@ -2086,14 +2084,12 @@ $csrf_token = generateCSRFLite();
                             $filePath = $resource['filename'] ?? $resource['file_path'] ?? $resource['file'] ?? '';
                             $fileType = strtoupper(pathinfo($filePath, PATHINFO_EXTENSION) ?? 'FILE');
                             
-                            // Fallback to subject if no file extension
-                            if (empty($fileType) || $fileType == 'FILE') {
-                                $subject = strtolower($resource['subject'] ?? '');
-                                if (strpos($subject, 'pdf') !== false) $fileType = 'PDF';
-                                elseif (strpos($subject, 'doc') !== false) $fileType = 'DOC';
-                                elseif (strpos($subject, 'ppt') !== false) $fileType = 'PPT';
-                                elseif (strpos($subject, 'xls') !== false) $fileType = 'XLS';
-                                else $fileType = 'FILE';
+                            // Use the saved resource type if an older filename has no extension.
+                            if (!in_array($fileType, ['PDF', 'DOC', 'DOCX', 'PPT', 'PPTX', 'XLS', 'XLSX', 'TXT'], true)) {
+                                $fileType = strtoupper(trim((string) ($resource['type'] ?? 'FILE')));
+                            }
+                            if (!in_array($fileType, ['PDF', 'DOC', 'DOCX', 'PPT', 'PPTX', 'XLS', 'XLSX', 'TXT'], true)) {
+                                $fileType = 'FILE';
                             }
                             
                             $iconClass = 'fa-file';

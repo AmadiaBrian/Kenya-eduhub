@@ -18,6 +18,9 @@ if (!isset($_SESSION['school_id']) || !isset($_SESSION['school_token'])) {
 
 $school_id = $_SESSION['school_id'];
 $school_name = $_SESSION['school_name'] ?? 'School';
+if (empty($_SESSION['student_import_csrf_token'])) {
+    $_SESSION['student_import_csrf_token'] = bin2hex(random_bytes(32));
+}
 
 // Get school admission prefix
 try {
@@ -113,6 +116,27 @@ try {
             border-color: var(--primary-color);
             box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
         }
+
+        .students-filter-grid {
+            display: grid;
+            grid-template-columns: minmax(170px, 1.5fr) repeat(6, minmax(120px, 1fr));
+            gap: 12px;
+        }
+
+        .students-filter-grid .form-control { min-width: 0; height: 42px; border-radius: 8px; }
+        .students-filter-grid .filter-search { position: relative; }
+        .students-filter-grid .filter-search .material-symbols-outlined {
+            position: absolute;
+            top: 50%;
+            left: 12px;
+            color: #5f6368;
+            font-size: 19px;
+            transform: translateY(-50%);
+            pointer-events: none;
+        }
+        .students-filter-grid .filter-search input { padding-left: 40px; }
+        @media (max-width: 1100px) { .students-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (max-width: 640px) { .students-filter-grid { grid-template-columns: 1fr; } }
         
         .btn {
             padding: 10px 24px;
@@ -582,18 +606,19 @@ try {
         <!-- Search and Filter Section -->
         <div class="card">
             <h2 class="card-title">Search & Filter</h2>
-            <div class="row mb-3" style="gap: 12px;">
-                <div class="col-md-4">
+            <div class="students-filter-grid">
+                <div class="filter-search">
+                    <span class="material-symbols-outlined" aria-hidden="true">search</span>
                     <input type="text" class="form-control" id="searchStudent" placeholder="Search by name or admission number..." onkeyup="filterStudents()">
                 </div>
-                <div class="col-md-2">
+                <div>
                     <select class="form-control" id="filterGender" onchange="filterStudents()">
                         <option value="">All Genders</option>
                         <option value="Male">Male</option>
                         <option value="Female">Female</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div>
                     <select class="form-control" id="filterStatus" onchange="filterStudents()">
                         <option value="">All Status</option>
                         <option value="active">Active</option>
@@ -602,14 +627,24 @@ try {
                         <option value="graduated">Graduated</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div>
                     <select class="form-control" id="filterClass" onchange="filterStudents()">
                         <option value="">All Classes</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div>
                     <select class="form-control" id="filterStream" onchange="filterStudents()">
                         <option value="">All Streams</option>
+                    </select>
+                </div>
+                <div>
+                    <select class="form-control" id="filterAdmissionYear" aria-label="Filter by original admission year" onchange="filterStudents()">
+                        <option value="">All Admission Years</option>
+                    </select>
+                </div>
+                <div>
+                    <select class="form-control" id="filterEnrollmentYear" aria-label="Filter by enrollment year" onchange="loadStudents()">
+                        <option value="">Current Active Enrollment</option>
                     </select>
                 </div>
             </div>
@@ -620,9 +655,62 @@ try {
             <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addStudentModal" style="border-radius: 25px;">
                 <span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">add</span> Add Student
             </button>
+            <a class="btn btn-outline-primary" href="api/students_import.php?template=1" style="border-radius: 25px;">
+                <span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">download</span> Download CSV Template
+            </a>
+            <button class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#studentCsvImportModal" style="border-radius: 25px;">
+                <span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">upload_file</span> Upload Students CSV
+            </button>
             <button class="btn btn-success" onclick="exportStudents()" style="border-radius: 25px;">
                 <span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">download</span> Export
             </button>
+        </div>
+
+        <div class="modal fade" id="studentCsvImportModal" tabindex="-1">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content" style="border: none; border-radius: 24px;">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Upload Students from CSV</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Use the downloaded template. Its date-of-birth column is labeled <code>date_of_birth (DD/MM/YY)</code>; enter dates like <code>23/04/12</code>. Gender must be Male or Female.</p>
+                        <p>Select the admission date, class, and stream for this upload below. Each file imports students into one class and stream. Admission numbers are generated automatically; email is not required.</p>
+                        <div id="studentCsvImportFeedback" class="alert d-none" role="alert"></div>
+                        <form id="studentCsvImportForm">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['student_import_csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label for="studentImportAdmissionDate" class="form-label">Admission Date</label>
+                                    <input type="date" class="form-control" id="studentImportAdmissionDate" name="admission_date" required>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label for="studentImportClassId" class="form-label">Class</label>
+                                    <select class="form-control" id="studentImportClassId" name="class_id" required>
+                                        <option value="">Select Class</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="studentImportStreamId" class="form-label">Stream</label>
+                                <select class="form-control" id="studentImportStreamId" name="stream_id">
+                                    <option value="">Select Class First</option>
+                                </select>
+                                <small class="form-text text-muted">A stream is required if the selected class has streams.</small>
+                            </div>
+                            <div class="mb-3">
+                                <label for="studentCsvFile" class="form-label">Student CSV file</label>
+                                <input type="file" class="form-control" id="studentCsvFile" name="students_file" accept=".csv,text/csv" required>
+                                <small class="form-text text-muted">CSV files up to 5 MB are accepted.</small>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="uploadStudentsCsvButton" onclick="uploadStudentsCsv()">Upload Students</button>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Students Table Card -->
@@ -635,11 +723,11 @@ try {
                             <th>Admission No</th>
                             <th>Name</th>
                             <th>Gender</th>
-                            <th>Class</th>
+                            <th>Class (Current Enrollment)</th>
                             <th>Stream</th>
                             <th>Parent</th>
                             <th>Status</th>
-                            <th>Fee Balance</th>
+                            <th>Fee Balance (through selected year)</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -801,21 +889,46 @@ try {
         // Load students
         async function loadStudents() {
             try {
-                const response = await fetch('api/students.php');
+                const selectedEnrollmentYear = document.getElementById('filterEnrollmentYear').value;
+                const enrollmentQuery = selectedEnrollmentYear
+                    ? `?enrollment_year=${encodeURIComponent(selectedEnrollmentYear)}`
+                    : '';
+                const response = await fetch(`api/students.php${enrollmentQuery}`);
                 const data = await response.json();
                 if (data.success) {
                     const tbody = document.getElementById('studentsTable');
+                    const admissionYearSelect = document.getElementById('filterAdmissionYear');
+                    const selectedAdmissionYear = admissionYearSelect.value;
+                    const admissionYears = [...new Set(data.data
+                        .map(student => String(student.admission_date || '').slice(0, 4))
+                        .filter(year => /^\d{4}$/.test(year)))].sort((a, b) => Number(b) - Number(a));
+                    const enrollmentYearSelect = document.getElementById('filterEnrollmentYear');
+                    const enrollmentYears = [...new Set(data.data
+                        .flatMap(student => student.enrollment_year_options || [])
+                        .map(year => String(year))
+                        .filter(year => /^\d{4}$/.test(year)))].sort((a, b) => Number(b) - Number(a));
+                    admissionYearSelect.innerHTML = '<option value="">All Admission Years</option>'
+                        + admissionYears.map(year => `<option value="${year}">${year}</option>`).join('');
+                    if (admissionYears.includes(selectedAdmissionYear)) {
+                        admissionYearSelect.value = selectedAdmissionYear;
+                    }
+                    enrollmentYearSelect.innerHTML = '<option value="">Current Active Enrollment</option>'
+                        + enrollmentYears.map(year => `<option value="${year}">${year}</option>`).join('');
+                    if (enrollmentYears.includes(selectedEnrollmentYear)) {
+                        enrollmentYearSelect.value = selectedEnrollmentYear;
+                    }
                     tbody.innerHTML = data.data.map(student => {
                         const balance = student.fee_balance || 0;
                         const balanceClass = balance > 0 ? 'text-danger' : (balance < 0 ? 'text-success' : 'text-muted');
                         const balanceText = balance > 0 ? `KES ${balance.toFixed(2)} (Due)` : (balance < 0 ? `KES ${Math.abs(balance).toFixed(2)} (Overpaid)` : 'KES 0.00 (Paid)');
+                        const admissionYear = String(student.admission_date || '').slice(0, 4);
                         
                         return `
-                        <tr>
+                        <tr data-admission-year="${/^\d{4}$/.test(admissionYear) ? admissionYear : ''}" data-enrollment-year="${student.enrollment_year || ''}">
                             <td>${student.admission_number}</td>
                             <td>${student.first_name} ${student.last_name}</td>
                             <td>${student.gender}</td>
-                            <td>${student.class_name || '-'}</td>
+                            <td>${student.class_name || '-'}${student.enrollment_year ? ` (${student.enrollment_year})` : ''}</td>
                             <td>${student.stream_name || '-'}</td>
                             <td>${student.parent_name || '-'}</td>
                             <td><span class="badge badge-${student.status}">${student.status}</span></td>
@@ -824,6 +937,9 @@ try {
                             </td>
                             <td>
                                 <div style="display: flex; gap: 4px;">
+                                    <a class="btn btn-sm btn-action" href="student-history?id=${encodeURIComponent(student.id)}" aria-label="View student history">
+                                        <span class="material-symbols-outlined" style="color: #1a73e8;">history</span>
+                                    </a>
                                     <button class="btn btn-sm btn-action" onclick="editStudent(${student.id})">
                                         <span class="material-symbols-outlined" style="color: #5f6368;">edit</span>
                                     </button>
@@ -834,6 +950,7 @@ try {
                             </td>
                         </tr>
                     `}).join('');
+                    filterStudents();
                 }
             } catch (error) {
                 console.error('Error loading students:', error);
@@ -850,26 +967,58 @@ try {
                     document.getElementById('classId').innerHTML = '<option value="">Select Class</option>' + options;
                     document.getElementById('editClassId').innerHTML = '<option value="">Select Class</option>' + options;
                     document.getElementById('filterClass').innerHTML = '<option value="">All Classes</option>' + options;
+                    document.getElementById('studentImportClassId').innerHTML = '<option value="">Select Class</option>' + options;
                 }
             } catch (error) {
                 console.error('Error loading dropdowns:', error);
             }
         }
         
-        // Load streams based on class
-        document.getElementById('classId').addEventListener('change', async function() {
-            const classId = this.value;
-            if (classId) {
-                try {
-                    const response = await fetch(`api/streams.php?class_id=${classId}`);
-                    const data = await response.json();
-                    if (data.success) {
-                        const options = data.data.map(s => `<option value="${s.id}">${s.stream_name}</option>`).join('');
-                        document.getElementById('streamId').innerHTML = '<option value="">Select Stream</option>' + options;
-                    }
-                } catch (error) {
-                    console.error('Error loading streams:', error);
+        async function loadStreamsForClass(classId, streamSelect, selectedStreamId) {
+            streamSelect.innerHTML = '<option value="">Select Stream</option>';
+            streamSelect.required = false;
+            streamSelect.dataset.loadFailed = 'false';
+            if (!classId) return;
+
+            try {
+                const response = await fetch(`api/streams.php?class_id=${classId}`);
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to load streams');
                 }
+
+                const options = data.data.map(stream =>
+                    `<option value="${stream.id}">${stream.stream_name}</option>`
+                ).join('');
+                streamSelect.innerHTML = '<option value="">Select Stream</option>' + options;
+                streamSelect.value = selectedStreamId ? String(selectedStreamId) : '';
+                if (streamSelect.id === 'studentImportStreamId' && data.data.length > 0) {
+                    streamSelect.required = true;
+                }
+            } catch (error) {
+                console.error('Error loading streams:', error);
+                streamSelect.innerHTML = '<option value="">Unable to load streams</option>';
+                streamSelect.dataset.loadFailed = 'true';
+            }
+        }
+
+        // Load streams based on class
+        document.getElementById('classId').addEventListener('change', function() {
+            loadStreamsForClass(this.value, document.getElementById('streamId'), '');
+        });
+
+        document.getElementById('editClassId').addEventListener('change', function() {
+            loadStreamsForClass(this.value, document.getElementById('editStreamId'), '');
+        });
+
+        document.getElementById('studentImportClassId').addEventListener('change', function() {
+            loadStreamsForClass(this.value, document.getElementById('studentImportStreamId'), '');
+        });
+
+        document.getElementById('studentCsvImportModal').addEventListener('show.bs.modal', function() {
+            const classSelect = document.getElementById('studentImportClassId');
+            if (classSelect.options.length <= 1) {
+                loadDropdowns();
             }
         });
         
@@ -899,6 +1048,8 @@ try {
             const status = document.getElementById('filterStatus').value;
             const classId = document.getElementById('filterClass').value;
             const streamId = document.getElementById('filterStream').value;
+            const admissionYear = document.getElementById('filterAdmissionYear').value;
+            const enrollmentYear = document.getElementById('filterEnrollmentYear').value;
             
             const rows = document.querySelectorAll('#studentsTable tr');
             rows.forEach(row => {
@@ -911,14 +1062,18 @@ try {
                 const rowClass = cells[3].textContent;
                 const rowStream = cells[4].textContent;
                 const rowStatus = cells[6].textContent.toLowerCase();
+                const rowAdmissionYear = row.dataset.admissionYear || '';
+                const rowEnrollmentYear = row.dataset.enrollmentYear || '';
                 
                 const matchesSearch = admission.includes(search) || name.includes(search);
                 const matchesGender = !gender || rowGender === gender;
                 const matchesStatus = !status || rowStatus.includes(status.toLowerCase());
                 const matchesClass = !classId || rowClass.includes(classId);
                 const matchesStream = !streamId || rowStream.includes(streamId);
+                const matchesAdmissionYear = !admissionYear || rowAdmissionYear === admissionYear;
+                const matchesEnrollmentYear = !enrollmentYear || rowEnrollmentYear === enrollmentYear;
                 
-                row.style.display = (matchesSearch && matchesGender && matchesStatus && matchesClass && matchesStream) ? '' : 'none';
+                row.style.display = (matchesSearch && matchesGender && matchesStatus && matchesClass && matchesStream && matchesAdmissionYear && matchesEnrollmentYear) ? '' : 'none';
             });
         }
         
@@ -965,6 +1120,63 @@ try {
             link.click();
             document.body.removeChild(link);
         }
+
+        function showStudentImportFeedback(message, errors, success) {
+            const feedback = document.getElementById('studentCsvImportFeedback');
+            feedback.className = `alert ${success ? 'alert-success' : 'alert-danger'}`;
+            feedback.textContent = message;
+
+            if (errors && errors.length) {
+                const list = document.createElement('ul');
+                list.className = 'mb-0 mt-2';
+                errors.forEach(error => {
+                    const item = document.createElement('li');
+                    item.textContent = error;
+                    list.appendChild(item);
+                });
+                feedback.appendChild(list);
+            }
+        }
+
+        async function uploadStudentsCsv() {
+            const form = document.getElementById('studentCsvImportForm');
+            if (!form.reportValidity()) return;
+
+            const streamSelect = document.getElementById('studentImportStreamId');
+            if (streamSelect.dataset.loadFailed === 'true') {
+                showStudentImportFeedback('Could not load streams for this class. Change the class or try again.', [], false);
+                return;
+            }
+
+            const button = document.getElementById('uploadStudentsCsvButton');
+            button.disabled = true;
+
+            try {
+                const response = await fetch('api/students_import.php', {
+                    method: 'POST',
+                    body: new FormData(form)
+                });
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    showStudentImportFeedback(
+                        result.error || 'Student import failed. Check the CSV and try again.',
+                        result.errors || [],
+                        false
+                    );
+                    return;
+                }
+
+                showStudentImportFeedback(result.message, [], true);
+                form.reset();
+                loadStudents();
+            } catch (error) {
+                console.error('Student CSV import failed:', error);
+                showStudentImportFeedback('Could not upload the CSV. Please try again.', [], false);
+            } finally {
+                button.disabled = false;
+            }
+        }
         
         // Add student
         async function addStudent() {
@@ -1006,13 +1218,23 @@ try {
                 if (data.success) {
                     const student = data.data.find(s => s.id === id);
                     if (student) {
+                        const editClassSelect = document.getElementById('editClassId');
+                        if (editClassSelect.options.length <= 1) {
+                            await loadDropdowns();
+                        }
+
                         document.getElementById('editStudentId').value = student.id;
                         document.getElementById('editFirstName').value = student.first_name;
                         document.getElementById('editLastName').value = student.last_name;
                         document.getElementById('editGender').value = student.gender;
                         document.getElementById('editAdmissionNumber').value = student.admission_number;
                         document.getElementById('editStatus').value = student.status;
-                        document.getElementById('editClassId').value = student.class_id || '';
+                        editClassSelect.value = student.class_id || '';
+                        await loadStreamsForClass(
+                            editClassSelect.value,
+                            document.getElementById('editStreamId'),
+                            student.stream_id
+                        );
                         new bootstrap.Modal(document.getElementById('editStudentModal')).show();
                     }
                 }
@@ -1029,7 +1251,8 @@ try {
                 last_name: document.getElementById('editLastName').value,
                 gender: document.getElementById('editGender').value,
                 status: document.getElementById('editStatus').value,
-                class_id: document.getElementById('editClassId').value || null
+                class_id: document.getElementById('editClassId').value || null,
+                stream_id: document.getElementById('editStreamId').value || null
             };
             
             try {

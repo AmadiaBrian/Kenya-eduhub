@@ -8,6 +8,7 @@ $school_name = $_SESSION['school_name'] ?? '';
 
 // Load calendar helpers
 require_once __DIR__ . '/../includes/calendar_helpers.php';
+require_once __DIR__ . '/includes/academic_year_filter.php';
 
 // Get calendar status to find active term
 $calendar_status = getSchoolCalendarStatus($pdo, $school_id);
@@ -16,7 +17,15 @@ $active_term = $calendar_status['current_term']['term_name'] ?? null;
 // Get terms from database for current year
 $terms = [];
 try {
-    $current_year = date('Y');
+    $yearStmt = $pdo->prepare(
+        "SELECT MAX(ay.year)
+         FROM academic_years ay
+         JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+         JOIN student_parents sp ON sp.student_id = se.student_id
+         WHERE ay.school_id = ? AND sp.parent_id = ? AND se.status = 'active'"
+    );
+    $yearStmt->execute([$school_id, $parent_id]);
+    $current_year = (int)($yearStmt->fetchColumn() ?: date('Y'));
     $stmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
     $stmt->execute([$school_id, $current_year]);
     $term_records = $stmt->fetchAll();
@@ -55,6 +64,44 @@ try {
                            ORDER BY s.first_name, s.last_name");
     $stmt->execute([$parent_id]);
     $children = $stmt->fetchAll();
+
+    $selected_dashboard_child = (string)($_GET['child_id'] ?? '');
+    $dashboard_year_map = [];
+    $dashboard_latest_year = $current_year;
+    foreach ($children as $child) {
+        $yearContext = parentStudentAcademicYearOptions(
+            $pdo,
+            (int)$school_id,
+            (int)$child['id'],
+            $child['admission_date'] ?? null,
+            (int)$current_year
+        );
+        $dashboard_latest_year = max($dashboard_latest_year, (int)$yearContext['current_year']);
+        foreach ($yearContext['years'] as $yearOption) {
+            $dashboard_year_map[(int)$yearOption] = true;
+        }
+    }
+    $dashboard_year_options = array_keys($dashboard_year_map);
+    rsort($dashboard_year_options, SORT_NUMERIC);
+    $dashboard_year_context = null;
+    foreach ($children as $child) {
+        if ($selected_dashboard_child !== '' && (string)$child['id'] === $selected_dashboard_child) {
+            $dashboard_year_context = parentStudentAcademicYearOptions(
+                $pdo,
+                (int)$school_id,
+                (int)$child['id'],
+                $child['admission_date'] ?? null,
+                (int)$current_year
+            );
+            break;
+        }
+    }
+    $dashboard_year_context = $dashboard_year_context ?? ['current_year' => $dashboard_latest_year, 'years' => $dashboard_year_options];
+    $requested_dashboard_year = filter_var($_GET['year'] ?? $dashboard_year_context['current_year'], FILTER_VALIDATE_INT);
+    $dashboard_year = in_array($requested_dashboard_year, $dashboard_year_context['years'], true)
+        ? $requested_dashboard_year
+        : $dashboard_year_context['current_year'];
+    $dashboard_year_options = $dashboard_year_context['years'];
     
     // Get borrowings only for this parent's children
     $child_borrowings = [];
@@ -75,64 +122,66 @@ try {
     // Use parent's actual children for display
     $display_children = $children;
     
-    // Get all students in the school for statistics
-    $stmt = $pdo->prepare("SELECT s.*, c.class_name, st.stream_name 
-                           FROM students s
-                           LEFT JOIN classes c ON s.class_id = c.id
-                           LEFT JOIN streams st ON s.stream_id = st.id
-                           WHERE s.school_id = ? AND s.status = 'active'");
-    $stmt->execute([$school_id]);
-    $all_students = $stmt->fetchAll();
-    
-    // Get statistics for all students in school
+    $stats_children = array_values(array_filter($children, static function ($child) use ($selected_dashboard_child) {
+        return $selected_dashboard_child === '' || (string)$child['id'] === $selected_dashboard_child;
+    }));
+
+    // Build dashboard statistics only from this parent's selected children and year.
     $stats = [
-        'total_children' => count($all_students),
+        'total_children' => count($stats_children),
         'total_fees_due' => 0,
         'attendance_rate' => 0,
         'performance_records' => 0
     ];
     
-    foreach ($all_students as $child) {
-        // Calculate fee balance
+    foreach ($stats_children as $child) {
         $child_id = $child['id'];
-        $class_id = $child['class_id'];
-        
-        $current_year = date('Y');
-        
-        $total_fees = 0;
+        $classStmt = $pdo->prepare(
+            "SELECT class_id FROM student_enrollments se
+             JOIN academic_years ay ON ay.id = se.academic_year_id
+             WHERE se.school_id = ? AND se.student_id = ? AND ay.year = ? LIMIT 1"
+        );
+        $classStmt->execute([$school_id, $child_id, $dashboard_year]);
+        $yearClassId = $classStmt->fetchColumn();
+        $class_id = ($yearClassId !== false && $yearClassId !== null) ? (int)$yearClassId : (int)$child['class_id'];
+
+        $feeRows = [];
         if ($class_id) {
-            $stmt = $pdo->prepare("SELECT amount FROM fee_structure WHERE school_id = ? AND class_id = ? AND term = ? AND year = ?");
-            $stmt->execute([$school_id, $class_id, $current_term, $current_year]);
-            $fee_structure = $stmt->fetch();
-            if ($fee_structure) {
-                $total_fees = $fee_structure['amount'];
+            $feeStmt = $pdo->prepare("SELECT term, fee_type, amount FROM fee_structure WHERE school_id = ? AND class_id = ? AND year = ?");
+            $feeStmt->execute([$school_id, $class_id, $dashboard_year]);
+            $feeRows = $feeStmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+        $paymentStmt = $pdo->prepare("SELECT term, fee_type, amount FROM fee_payments WHERE student_id = ? AND year = ? AND status = 'completed'");
+        $paymentStmt->execute([$child_id, $dashboard_year]);
+        $paymentRows = $paymentStmt->fetchAll(PDO::FETCH_ASSOC);
+        $configuredTypes = [];
+        $totalFees = 0.0;
+        $totalPaid = 0.0;
+        foreach ($feeRows as $feeRow) {
+            $configuredTypes[$feeRow['term']][$feeRow['fee_type']] = true;
+            $totalFees += (float)$feeRow['amount'];
+        }
+        foreach ($paymentRows as $paymentRow) {
+            $paymentType = $paymentRow['fee_type'] ?? 'Tuition';
+            if (isset($configuredTypes[$paymentRow['term']][$paymentType])) {
+                $totalPaid += (float)$paymentRow['amount'];
             }
         }
-        
-        $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) as total_paid FROM fee_payments WHERE student_id = ?");
-        $stmt->execute([$child_id]);
-        $payments = $stmt->fetch();
-        $total_paid = $payments['total_paid'];
-        
-        $balance = $total_fees - $total_paid;
+        $balance = $totalFees - $totalPaid;
         $stats['total_fees_due'] += max(0, $balance);
         
-        // Get attendance records
-        $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM attendance WHERE student_id = ? AND date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)");
-        $stmt->execute([$child_id]);
-        $attendance_total = $stmt->fetch()['total'];
-        
-        $stmt = $pdo->prepare("SELECT COUNT(*) as present FROM attendance WHERE student_id = ? AND date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) AND status = 'present'");
-        $stmt->execute([$child_id]);
-        $attendance_present = $stmt->fetch()['present'];
+        $attendanceStmt = $pdo->prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) AS present FROM attendance WHERE student_id = ? AND YEAR(date) = ?");
+        $attendanceStmt->execute([$child_id, $dashboard_year]);
+        $attendanceTotals = $attendanceStmt->fetch(PDO::FETCH_ASSOC);
+        $attendance_total = (int)($attendanceTotals['total'] ?? 0);
+        $attendance_present = (int)($attendanceTotals['present'] ?? 0);
         
         if ($attendance_total > 0) {
             $stats['attendance_rate'] += ($attendance_present / $attendance_total) * 100;
         }
         
-        // Get performance records
-        $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM academic_performance WHERE student_id = ? AND term = ? AND year = ?");
-        $stmt->execute([$child_id, $current_term, $current_year]);
+        $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM academic_performance WHERE student_id = ? AND year = ?");
+        $stmt->execute([$child_id, $dashboard_year]);
         $stats['performance_records'] += $stmt->fetch()['total'];
     }
     
@@ -361,6 +410,84 @@ try {
             margin-bottom: 16px;
             text-align: center;
         }
+
+        .dashboard-filter-panel {
+            margin: 0 0 24px;
+            padding: 20px 22px;
+            border: 1px solid #dadce0;
+            border-radius: 12px;
+            background: #fff;
+            box-shadow: 0 1px 2px rgba(60, 64, 67, .08);
+        }
+
+        .dashboard-filter-heading {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .dashboard-filter-heading-icon {
+            display: grid;
+            width: 40px;
+            height: 40px;
+            flex: 0 0 40px;
+            place-items: center;
+            border-radius: 50%;
+            background: #e8f0fe;
+            color: #1967d2;
+        }
+
+        .dashboard-filter-heading-icon .material-symbols-outlined { font-size: 21px; }
+        .dashboard-filter-heading-copy { min-width: 0; }
+        .dashboard-filter-heading h2 { margin: 0 0 3px; color: #202124; font-size: 16px; font-weight: 600; text-align: left; }
+        .dashboard-filter-heading p { margin: 0; color: #5f6368; font-size: 13px; }
+
+        .dashboard-filter-fields {
+            display: grid;
+            grid-template-columns: minmax(220px, 1.3fr) minmax(180px, 1fr);
+            align-items: end;
+            gap: 14px;
+        }
+
+        .dashboard-filter-group { min-width: 0; }
+        .dashboard-filter-group label { display: block; margin: 0 0 7px; color: #3c4043; font-size: 12px; font-weight: 600; }
+        .dashboard-filter-select-wrap { position: relative; }
+        .dashboard-filter-select-icon {
+            position: absolute;
+            top: 50%;
+            left: 12px;
+            z-index: 1;
+            color: #5f6368;
+            font-size: 19px;
+            pointer-events: none;
+            transform: translateY(-50%);
+        }
+        .dashboard-filter-select {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 38px 10px 42px;
+            border: 1px solid #dadce0;
+            border-radius: 8px;
+            appearance: none;
+            background: #fff;
+            color: #202124;
+            font: inherit;
+            cursor: pointer;
+            transition: border-color .15s ease, box-shadow .15s ease;
+        }
+        .dashboard-filter-select:hover { border-color: #9aa0a6; }
+        .dashboard-filter-select:focus { border-color: #1a73e8; outline: 0; box-shadow: 0 0 0 3px rgba(26,115,232,.14); }
+        .dashboard-filter-chevron {
+            position: absolute;
+            top: 50%;
+            right: 11px;
+            color: #5f6368;
+            font-size: 20px;
+            pointer-events: none;
+            transform: translateY(-50%);
+        }
+        @media (max-width: 900px) { .dashboard-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         
         /* Stats Grid */
         .stats-grid {
@@ -644,6 +771,10 @@ try {
                 margin-bottom: 20px;
                 text-align: center;
             }
+
+            .dashboard-filter-panel { padding: 16px; margin-bottom: 18px; }
+            .dashboard-filter-heading { margin-bottom: 15px; }
+            .dashboard-filter-fields { grid-template-columns: 1fr; gap: 12px; }
             
             .stats-grid {
                 grid-template-columns: repeat(2, 1fr);
@@ -754,6 +885,47 @@ try {
                 | <?php echo htmlspecialchars($school_name); ?>
             <?php endif; ?>
         </p>
+
+        <form method="get" class="dashboard-filter-panel" id="dashboardFilterForm" aria-label="Filter dashboard by child and academic year">
+            <div class="dashboard-filter-heading">
+                <span class="dashboard-filter-heading-icon"><span class="material-symbols-outlined" aria-hidden="true">filter_list</span></span>
+                <div class="dashboard-filter-heading-copy">
+                    <h2>Filter your dashboard</h2>
+                    <p>Choose a child and academic year to update the information below.</p>
+                </div>
+            </div>
+            <div class="dashboard-filter-fields">
+                <div class="dashboard-filter-group">
+                    <label for="dashboardChildFilter">Child</label>
+                    <div class="dashboard-filter-select-wrap">
+                        <span class="material-symbols-outlined dashboard-filter-select-icon" aria-hidden="true">child_care</span>
+                        <select class="dashboard-filter-select" id="dashboardChildFilter" name="child_id">
+                            <option value="">All my children</option>
+                            <?php foreach ($display_children as $child): ?>
+                                <option value="<?php echo (int)$child['id']; ?>" <?php echo (string)$child['id'] === $selected_dashboard_child ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($child['first_name'] . ' ' . $child['last_name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <span class="material-symbols-outlined dashboard-filter-chevron" aria-hidden="true">expand_more</span>
+                    </div>
+                </div>
+                <div class="dashboard-filter-group">
+                    <label for="dashboardYearFilter">Academic year</label>
+                    <div class="dashboard-filter-select-wrap">
+                        <span class="material-symbols-outlined dashboard-filter-select-icon" aria-hidden="true">calendar_month</span>
+                        <select class="dashboard-filter-select" id="dashboardYearFilter" name="year">
+                            <?php foreach ($dashboard_year_options as $year_option): ?>
+                                <option value="<?php echo (int)$year_option; ?>" <?php echo (int)$dashboard_year === (int)$year_option ? 'selected' : ''; ?>>
+                                    <?php echo (int)$year_option === (int)$dashboard_year_context['current_year'] ? (int)$year_option . ' (current enrollment)' : (int)$year_option; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <span class="material-symbols-outlined dashboard-filter-chevron" aria-hidden="true">expand_more</span>
+                    </div>
+                </div>
+            </div>
+        </form>
         
         <!-- Statistics Grid -->
         <div class="stats-grid">
@@ -772,12 +944,12 @@ try {
             <div class="stat-card">
                 <div class="stat-label">Attendance Rate</div>
                 <div class="stat-value"><?php echo $stats['attendance_rate']; ?>%</div>
-                <div class="stat-change positive">Last 30 days</div>
+                <div class="stat-change positive">Academic year <?php echo (int)$dashboard_year; ?></div>
             </div>
             <div class="stat-card">
                 <div class="stat-label">Performance Records</div>
                 <div class="stat-value"><?php echo $stats['performance_records']; ?></div>
-                <div class="stat-change">This term</div>
+                <div class="stat-change">Academic year <?php echo (int)$dashboard_year; ?></div>
             </div>
         </div>
         
@@ -971,6 +1143,12 @@ try {
     </main>
     
     <script>
+        document.querySelectorAll('#dashboardFilterForm select').forEach(function (select) {
+            select.addEventListener('change', function () {
+                document.getElementById('dashboardFilterForm').requestSubmit();
+            });
+        });
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const mainContent = document.getElementById('mainContent');

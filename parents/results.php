@@ -8,6 +8,7 @@ $school_name = $_SESSION['school_name'] ?? '';
 
 // Load calendar helpers
 require_once __DIR__ . '/../includes/calendar_helpers.php';
+require_once __DIR__ . '/includes/academic_year_filter.php';
 
 // Get calendar status
 $calendar_status = getSchoolCalendarStatus($pdo, $school_id);
@@ -18,7 +19,15 @@ $active_term = $calendar_status['current_term']['term_name'] ?? null;
 // Get terms from database for current year
 $terms = [];
 try {
-    $current_year = date('Y');
+    $yearStmt = $pdo->prepare(
+        "SELECT MAX(ay.year)
+         FROM academic_years ay
+         JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+         JOIN student_parents sp ON sp.student_id = se.student_id
+         WHERE ay.school_id = ? AND sp.parent_id = ? AND se.status = 'active'"
+    );
+    $yearStmt->execute([$school_id, $parent_id]);
+    $current_year = (int)($yearStmt->fetchColumn() ?: date('Y'));
     $stmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
     $stmt->execute([$school_id, $current_year]);
     $term_records = $stmt->fetchAll();
@@ -56,9 +65,39 @@ try {
                            ORDER BY s.first_name, s.last_name");
     $stmt->execute([$parent_id]);
     $children = $stmt->fetchAll();
+    $results_year_map = [];
+    foreach ($children as $child) {
+        $yearContext = parentStudentAcademicYearOptions(
+            $pdo,
+            (int)$school_id,
+            (int)$child['id'],
+            $child['admission_date'] ?? null,
+            (int)$current_year
+        );
+        foreach ($yearContext['years'] as $yearOption) {
+            $results_year_map[(int)$yearOption] = true;
+        }
+    }
+    $results_year_options = array_keys($results_year_map);
+    rsort($results_year_options, SORT_NUMERIC);
 } catch (PDOException $e) {
     error_log("Failed to fetch parent details: " . $e->getMessage());
     $parent = null;
+    $results_year_options = [(int)$current_year];
+}
+$selected_results_year = filter_var($_GET['year'] ?? $current_year, FILTER_VALIDATE_INT);
+if (!in_array($selected_results_year, $results_year_options, true)) {
+    $selected_results_year = $results_year_options[0] ?? (int)$current_year;
+}
+try {
+    $stmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
+    $stmt->execute([$school_id, $selected_results_year]);
+    $selected_year_terms = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'term_name');
+    if ($selected_year_terms) {
+        $terms = $selected_year_terms;
+    }
+} catch (PDOException $e) {
+    error_log('Could not load terms for selected results year: ' . $e->getMessage());
 }
 
 // Get school subject limits
@@ -624,11 +663,11 @@ if ($parent) {
                     <label class="form-label">Year</label>
                     <select class="form-control" id="yearFilter">
                         <option value="">All Years</option>
-                        <?php for ($year = date('Y'); $year >= date('Y') - 5; $year--): ?>
-                            <option value="<?php echo $year; ?>">
-                                <?php echo $year; ?>
+                        <?php foreach ($results_year_options as $year): ?>
+                            <option value="<?php echo (int)$year; ?>" <?php echo (int)$selected_results_year === (int)$year ? 'selected' : ''; ?>>
+                                <?php echo (int)$year === (int)$current_year ? (int)$year . ' (current enrollment)' : (int)$year; ?>
                             </option>
-                        <?php endfor; ?>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="col-md-3">
@@ -848,8 +887,11 @@ if ($parent) {
             let childIds = parentChildren.map(c => c.id.toString());
             
             if (selectedChild) {
-                targetClass = selectedChild.class_name;
-                targetStream = selectedChild.stream_name;
+                const yearPlacement = yearFilter
+                    ? allPerformanceRecords.find(record => Number(record.student_id) === Number(selectedChild.id) && Number(record.year) === Number(yearFilter))
+                    : null;
+                targetClass = yearPlacement?.class_name || selectedChild.class_name;
+                targetStream = yearPlacement?.stream_name || selectedChild.stream_name;
                 console.log('Target class:', targetClass, 'Target stream:', targetStream);
             } else if (parentChildren.length > 0) {
                 // If no child selected, use first child's class

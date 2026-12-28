@@ -8,6 +8,7 @@ $school_name = $_SESSION['school_name'] ?? '';
 
 // Load calendar helpers
 require_once __DIR__ . '/../includes/calendar_helpers.php';
+require_once __DIR__ . '/includes/academic_year_filter.php';
 
 // Get active term based on date ranges (ignoring holiday status)
 $today = date('Y-m-d');
@@ -67,7 +68,15 @@ if (!$active_term) {
 // Get terms from database for current year
 $terms = [];
 try {
-    $current_year = date('Y');
+    $yearStmt = $pdo->prepare(
+        "SELECT MAX(ay.year)
+         FROM academic_years ay
+         JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+         JOIN student_parents sp ON sp.student_id = se.student_id
+         WHERE ay.school_id = ? AND sp.parent_id = ? AND se.status = 'active'"
+    );
+    $yearStmt->execute([$school_id, $parent_id]);
+    $current_year = (int)($yearStmt->fetchColumn() ?: date('Y'));
     $stmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
     $stmt->execute([$school_id, $current_year]);
     $term_records = $stmt->fetchAll();
@@ -115,7 +124,6 @@ try {
 
 // Get filter parameters
 $filter_term = $_GET['term'] ?? $current_term;
-$filter_year = $_GET['year'] ?? date('Y');
 $filter_exam_type = $_GET['exam_type'] ?? '';
 $filter_child_id = $_GET['child_id'] ?? '';
 
@@ -130,6 +138,30 @@ try {
                            ORDER BY s.first_name, s.last_name");
     $stmt->execute([$parent_id]);
     $children = $stmt->fetchAll();
+
+    $year_context_child = null;
+    foreach ($children as $child) {
+        if ($filter_child_id !== '' && (string)$child['id'] === (string)$filter_child_id) {
+            $year_context_child = $child;
+            break;
+        }
+    }
+    $year_context_child = $year_context_child ?? ($children[0] ?? null);
+    $year_context = $year_context_child
+        ? parentStudentAcademicYearOptions($pdo, (int)$school_id, (int)$year_context_child['id'], $year_context_child['admission_date'] ?? null, (int)$current_year)
+        : ['current_year' => (int)$current_year, 'years' => [(int)$current_year]];
+    $year_options = $year_context['years'];
+    $requested_year = filter_var($_GET['year'] ?? $year_context['current_year'], FILTER_VALIDATE_INT);
+    $filter_year = in_array($requested_year, $year_options, true) ? $requested_year : $year_context['current_year'];
+    $yearTermsStmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
+    $yearTermsStmt->execute([$school_id, $filter_year]);
+    $yearTerms = array_column($yearTermsStmt->fetchAll(PDO::FETCH_ASSOC), 'term_name');
+    if ($yearTerms) {
+        $terms = $yearTerms;
+        if (!in_array($filter_term, $terms, true)) {
+            $filter_term = $terms[0];
+        }
+    }
     
     error_log("Found " . count($children) . " children for parent");
     
@@ -140,6 +172,21 @@ try {
         // Skip if specific child selected and this is not that child
         if ($filter_child_id && $child['id'] != $filter_child_id) {
             continue;
+        }
+
+        $placementStmt = $pdo->prepare(
+            "SELECT c.class_name, st.stream_name
+             FROM academic_years ay
+             JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+             LEFT JOIN classes c ON c.id = se.class_id
+             LEFT JOIN streams st ON st.id = se.stream_id
+             WHERE ay.school_id = ? AND ay.year = ? AND se.student_id = ? LIMIT 1"
+        );
+        $placementStmt->execute([$school_id, $filter_year, $child['id']]);
+        $yearPlacement = $placementStmt->fetch(PDO::FETCH_ASSOC);
+        if ($yearPlacement) {
+            $child['class_name'] = $yearPlacement['class_name'] ?? $child['class_name'];
+            $child['stream_name'] = $yearPlacement['stream_name'] ?? $child['stream_name'];
         }
         
         $query = "SELECT ap.*, et.exam_type_name, et.exam_type_code,
@@ -753,9 +800,11 @@ try {
                 <div class="filter-group">
                     <label>Year</label>
                     <select class="form-control" id="yearFilter" onchange="applyFilters()">
-                        <?php for ($y = date('Y'); $y >= date('Y') - 2; $y--): ?>
-                            <option value="<?php echo $y; ?>" <?php echo $filter_year == $y ? 'selected' : ''; ?>><?php echo $y; ?></option>
-                        <?php endfor; ?>
+                        <?php foreach ($year_options as $year_option): ?>
+                            <option value="<?php echo (int)$year_option; ?>" <?php echo (int)$filter_year === (int)$year_option ? 'selected' : ''; ?>>
+                                <?php echo (int)$year_option === (int)$year_context['current_year'] ? (int)$year_option . ' (current enrollment)' : (int)$year_option; ?>
+                            </option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="filter-group">

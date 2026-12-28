@@ -39,7 +39,14 @@ $active_term = $calendar_status['current_term']['term_name'] ?? null;
 // Get terms from database for current year
 $terms = [];
 try {
-    $current_year = date('Y');
+    $yearStmt = $pdo->prepare(
+        "SELECT MAX(ay.year) FROM academic_years ay
+         JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+         JOIN student_parents sp ON sp.student_id = se.student_id
+         WHERE ay.school_id = ? AND sp.parent_id = ? AND se.status = 'active'"
+    );
+    $yearStmt->execute([$school_id, $parent_id]);
+    $current_year = (int)($yearStmt->fetchColumn() ?: date('Y'));
     $stmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
     $stmt->execute([$school_id, $current_year]);
     $term_records = $stmt->fetchAll();
@@ -75,6 +82,16 @@ try {
     foreach ($children as $child) {
         $child_id = $child['id'];
         $class_id = $child['class_id'];
+        $placementStmt = $pdo->prepare(
+            "SELECT se.class_id FROM academic_years ay
+             JOIN student_enrollments se ON se.academic_year_id=ay.id AND se.school_id=ay.school_id
+             WHERE ay.school_id=? AND ay.year=? AND se.student_id=? LIMIT 1"
+        );
+        $placementStmt->execute([$school_id, $current_year, $child_id]);
+        $yearClassId = $placementStmt->fetchColumn();
+        if ($yearClassId !== false && $yearClassId !== null) {
+            $class_id = (int)$yearClassId;
+        }
         
         // Get fee structure for all terms in current year (all fee types)
         $fee_structures = [];

@@ -1,6 +1,63 @@
+<?php
+$sidebar_groups = [
+    [
+        'label' => 'People',
+        'links' => [
+            ['page' => 'employees', 'href' => 'employees', 'icon' => 'badge', 'label' => 'Employees'],
+            ['page' => 'students', 'href' => 'students', 'icon' => 'school', 'label' => 'Students'],
+            ['page' => 'teachers', 'href' => 'teachers', 'icon' => 'person', 'label' => 'Teachers'],
+            ['page' => 'parents', 'href' => 'parents', 'icon' => 'family_restroom', 'label' => 'Parents']
+        ]
+    ],
+    [
+        'label' => 'Academics',
+        'links' => [
+            ['page' => 'promotions', 'href' => 'promotions', 'icon' => 'trending_up', 'label' => 'Promotions'],
+            ['page' => 'classes', 'href' => 'classes', 'icon' => 'class', 'label' => 'Classes'],
+            ['page' => 'streams', 'href' => 'streams', 'icon' => 'layers', 'label' => 'Streams'],
+            ['page' => 'subjects', 'href' => 'subjects', 'icon' => 'menu_book', 'label' => 'Subjects'],
+            ['page' => 'exam-types', 'href' => 'exam-types', 'icon' => 'assignment', 'label' => 'Exam Types'],
+            ['page' => 'timetable', 'href' => 'timetable', 'icon' => 'schedule', 'label' => 'Timetable'],
+            ['page' => 'grading', 'href' => 'grading', 'icon' => 'bar_chart', 'label' => 'Grading'],
+            ['page' => 'performance', 'href' => 'performance', 'icon' => 'trending_up', 'label' => 'Performance'],
+            ['page' => 'results', 'href' => 'results', 'icon' => 'fact_check', 'label' => 'Results'],
+            ['page' => 'attendance', 'href' => 'attendance', 'icon' => 'event_available', 'label' => 'Attendance'],
+            ['page' => 'calendar', 'href' => 'calendar', 'icon' => 'calendar_month', 'label' => 'Calendar']
+        ]
+    ],
+    [
+        'label' => 'Finance',
+        'links' => [
+            ['page' => 'fees', 'href' => 'fees', 'icon' => 'payments', 'label' => 'Fees'],
+            ['page' => 'payroll', 'href' => 'payroll', 'icon' => 'account_balance', 'label' => 'Payroll'],
+            ['page' => 'invoices', 'href' => 'invoices', 'icon' => 'receipt_long', 'label' => 'Invoices'],
+            ['page' => 'account', 'href' => 'account', 'icon' => 'account_balance_wallet', 'label' => 'Account Balance'],
+            ['page' => 'finance-managers', 'href' => 'finance-managers', 'icon' => 'badge', 'label' => 'Finance Managers']
+        ]
+    ],
+    [
+        'label' => 'School Operations',
+        'links' => [
+            ['page' => 'messages', 'href' => 'messages', 'icon' => 'notifications', 'label' => 'Messages'],
+            ['page' => 'disciplinary', 'href' => 'disciplinary', 'icon' => 'gavel', 'label' => 'Disciplinary'],
+            ['page' => 'disciplinary-action-types', 'href' => 'disciplinary-action-types', 'icon' => 'rule', 'label' => 'Disciplinary Types'],
+            ['page' => 'duty-assignments', 'href' => 'duty-assignments', 'icon' => 'task_alt', 'label' => 'Duty Assignments'],
+            ['page' => 'librarians', 'href' => 'librarians', 'icon' => 'local_library', 'label' => 'Librarians'],
+            ['page' => 'examination-heads', 'href' => 'examination-heads', 'icon' => 'supervisor_account', 'label' => 'Examination Heads']
+        ]
+    ],
+    [
+        'label' => 'Settings',
+        'links' => [
+            ['page' => 'profile', 'href' => 'profile', 'icon' => 'person', 'label' => 'Profile'],
+            ['page' => 'settings', 'href' => 'settings', 'icon' => 'settings', 'label' => 'Settings']
+        ]
+    ]
+];
+$current_sidebar_page = $active_page ?? '';
+?>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
 <style>
-    /* Sidebar CSS */
     :root {
         --sidebar-width: 256px;
         --header-height: 64px;
@@ -15,21 +72,20 @@
         height: calc(100vh - var(--header-height));
         background: #F0F4F9 !important;
         overflow-y: auto;
-        transition: transform 0.3s ease, margin-left 0.3s ease;
+        transition: transform 0.3s ease;
         z-index: 999;
-        scrollbar-width: none; /* Firefox */
-        -ms-overflow-style: none; /* IE and Edge */
+        scrollbar-width: none;
+        -ms-overflow-style: none;
     }
 
     .sidebar::-webkit-scrollbar {
-        display: none; /* Chrome, Safari, Opera */
+        display: none;
     }
 
     .sidebar.collapsed {
         transform: translateX(-256px);
     }
 
-    /* Main content styling for large screens */
     @media (min-width: 769px) {
         .main-content {
             margin-left: var(--sidebar-width);
@@ -44,80 +100,123 @@
     }
 
     .sidebar-section {
-        padding: 12px 0;
+        padding: 12px 0 24px;
+    }
+
+    .sidebar-dashboard {
+        margin-bottom: 8px;
+    }
+
+    .sidebar-group {
+        position: relative;
+        margin: 0 0 4px;
+        padding-top: 8px;
+    }
+
+    .sidebar-group::before {
+        content: "";
+        display: block;
+        height: 1px;
+        margin: 0 16px 8px;
+        background: #dadce0;
     }
 
     .sidebar-title {
-        padding: 8px 24px;
-        font-size: 12px;
-        font-weight: 500;
-        color: #5f6368;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        cursor: pointer;
+        min-height: 40px;
+        padding: 8px 20px 8px 24px;
         display: flex;
         justify-content: space-between;
         align-items: center;
+        color: #5f6368;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        cursor: pointer;
+        list-style: none;
         user-select: none;
     }
 
+    .sidebar-title::-webkit-details-marker {
+        display: none;
+    }
+
     .sidebar-title:hover {
-        background: #f1f3f4;
+        background: #e8eaed;
+    }
+
+    .sidebar-title:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -2px;
     }
 
     .sidebar-title .chevron {
-        transition: transform 0.3s ease;
+        font-size: 20px;
+        transition: transform 0.2s ease;
     }
 
-    .sidebar-title.collapsed .chevron {
-        transform: rotate(-90deg);
+    .sidebar-group[open] .sidebar-title .chevron {
+        transform: rotate(180deg);
     }
 
     .sidebar-links {
-        max-height: 1000px;
-        overflow: hidden;
-        transition: max-height 0.3s ease;
-    }
-
-    .sidebar-links.collapsed {
-        max-height: 0;
+        padding: 2px 0 8px;
     }
 
     .nav-link {
         display: flex;
         align-items: center;
-        padding: 10px 24px;
-        color: #5f6368;
-        text-decoration: none;
-        transition: background 0.2s;
+        min-height: 40px;
+        margin: 2px 12px 2px 0;
+        padding: 8px 16px 8px 24px;
         border: none;
+        border-radius: 0 24px 24px 0;
         background: none;
-        width: 100%;
+        color: #5f6368;
         text-align: left;
-        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.2s, color 0.2s;
+        width: calc(100% - 12px);
         font-size: 14px;
     }
 
     .nav-link:hover {
-        background: #f1f3f4;
+        background: #e8eaed;
+        color: #202124;
     }
 
     .nav-link.active {
-        background: #e8f0fe;
-        color: var(--primary-color);
+        background: #d3e3fd;
+        color: #0842a0;
+        font-weight: 500;
     }
 
     .nav-link .material-symbols-outlined {
-        margin-right: 32px;
+        flex: 0 0 24px;
+        margin-right: 20px;
         font-size: 20px;
-        width: 24px;
         text-align: center;
-        color: #5f6368;
+        color: inherit;
     }
 
-    .nav-link[href="logout"] .material-symbols-outlined { color: #d93025; }
+    .sidebar-logout {
+        position: relative;
+        margin-top: 4px;
+        padding-top: 8px;
+    }
 
-    /* Mobile responsive */
+    .sidebar-logout::before {
+        content: "";
+        display: block;
+        height: 1px;
+        margin: 0 16px 8px;
+        background: #dadce0;
+    }
+
+    .sidebar-logout .nav-link .material-symbols-outlined {
+        color: #d93025;
+    }
+
     @media (max-width: 768px) {
         .sidebar {
             transform: translateX(-256px);
@@ -130,94 +229,34 @@
     }
 </style>
 
-<aside class="sidebar" id="sidebar">
+<aside class="sidebar" id="sidebar" aria-label="School navigation">
     <div class="sidebar-section">
-        <div class="sidebar-title">Main</div>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'dashboard' ? ' active' : ''; ?>" href="dashboard">
-            <span class="material-symbols-outlined">dashboard</span> Dashboard
+        <a class="nav-link sidebar-dashboard<?php echo $current_sidebar_page === 'dashboard' ? ' active' : ''; ?>" href="dashboard">
+            <span class="material-symbols-outlined" aria-hidden="true">dashboard</span> Dashboard
         </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'students' ? ' active' : ''; ?>" href="students">
-            <span class="material-symbols-outlined">school</span> Students
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'teachers' ? ' active' : ''; ?>" href="teachers">
-            <span class="material-symbols-outlined">person</span> Teachers
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'classes' ? ' active' : ''; ?>" href="classes">
-            <span class="material-symbols-outlined">class</span> Classes
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'streams' ? ' active' : ''; ?>" href="streams">
-            <span class="material-symbols-outlined">layers</span> Streams
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'subjects' ? ' active' : ''; ?>" href="subjects">
-            <span class="material-symbols-outlined">menu_book</span> Subjects
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'exam-types' ? ' active' : ''; ?>" href="exam-types">
-            <span class="material-symbols-outlined">assignment</span> Exam Types
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'timetable' ? ' active' : ''; ?>" href="timetable">
-            <span class="material-symbols-outlined">schedule</span> Timetable
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'grading' ? ' active' : ''; ?>" href="grading">
-            <span class="material-symbols-outlined">bar_chart</span> Grading
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'performance' ? ' active' : ''; ?>" href="performance">
-            <span class="material-symbols-outlined">trending_up</span> Performance
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'results' ? ' active' : ''; ?>" href="results">
-            <span class="material-symbols-outlined">fact_check</span> Results
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'attendance' ? ' active' : ''; ?>" href="attendance">
-            <span class="material-symbols-outlined">event_available</span> Attendance
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'calendar' ? ' active' : ''; ?>" href="calendar">
-            <span class="material-symbols-outlined">calendar_month</span> Calendar
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'fees' ? ' active' : ''; ?>" href="fees">
-            <span class="material-symbols-outlined">payments</span> Fees
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'invoices' ? ' active' : ''; ?>" href="invoices">
-            <span class="material-symbols-outlined">receipt_long</span> Invoices
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'finance-managers' ? ' active' : ''; ?>" href="finance-managers">
-            <span class="material-symbols-outlined">badge</span> Finance Managers
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'account' ? ' active' : ''; ?>" href="account">
-            <span class="material-symbols-outlined">account_balance_wallet</span> Account Balance
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'parents' ? ' active' : ''; ?>" href="parents">
-            <span class="material-symbols-outlined">family_restroom</span> Parents
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'disciplinary' ? ' active' : ''; ?>" href="disciplinary">
-            <span class="material-symbols-outlined">gavel</span> Disciplinary
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'disciplinary-action-types' ? ' active' : ''; ?>" href="disciplinary-action-types">
-            <span class="material-symbols-outlined">rule</span> Disciplinary Types
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'duty-assignments' ? ' active' : ''; ?>" href="duty-assignments">
-            <span class="material-symbols-outlined">task_alt</span> Duty Assignments
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'librarians' ? ' active' : ''; ?>" href="librarians">
-            <span class="material-symbols-outlined">local_library</span> Librarians
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'examination-heads' ? ' active' : ''; ?>" href="examination-heads">
-            <span class="material-symbols-outlined">supervisor_account</span> Examination Heads
-        </a>
-    </div>
-    <div class="sidebar-section">
-        <div class="sidebar-title">Settings</div>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'profile' ? ' active' : ''; ?>" href="profile">
-            <span class="material-symbols-outlined">person</span> Profile
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'settings' ? ' active' : ''; ?>" href="settings">
-            <span class="material-symbols-outlined">settings</span> Settings
-        </a>
-        <a class="nav-link<?php echo isset($active_page) && $active_page === 'logout' ? ' active' : ''; ?>" href="logout">
-            <span class="material-symbols-outlined">logout</span> Logout
-        </a>
-</br>
-</br>
-</br>
-</br>
+
+        <?php foreach ($sidebar_groups as $group): ?>
+            <details class="sidebar-group" open>
+                <summary class="sidebar-title">
+                    <span><?php echo htmlspecialchars($group['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                    <span class="material-symbols-outlined chevron" aria-hidden="true">expand_more</span>
+                </summary>
+                <div class="sidebar-links">
+                    <?php foreach ($group['links'] as $link): ?>
+                        <a class="nav-link<?php echo $current_sidebar_page === $link['page'] ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($link['href'], ENT_QUOTES, 'UTF-8'); ?>"<?php echo $current_sidebar_page === $link['page'] ? ' aria-current="page"' : ''; ?>>
+                            <span class="material-symbols-outlined" aria-hidden="true"><?php echo htmlspecialchars($link['icon'], ENT_QUOTES, 'UTF-8'); ?></span>
+                            <?php echo htmlspecialchars($link['label'], ENT_QUOTES, 'UTF-8'); ?>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </details>
+        <?php endforeach; ?>
+
+        <div class="sidebar-logout">
+            <a class="nav-link<?php echo $current_sidebar_page === 'logout' ? ' active' : ''; ?>" href="logout">
+                <span class="material-symbols-outlined" aria-hidden="true">logout</span> Logout
+            </a>
+        </div>
     </div>
 </aside>
 
@@ -228,12 +267,9 @@
 
         if (!sidebar) return;
 
-        // Check if we're on mobile
         if (window.innerWidth <= 768) {
-            // Mobile: toggle the 'show' class
             sidebar.classList.toggle('show');
         } else {
-            // Desktop: toggle the 'collapsed' and 'expanded' classes
             sidebar.classList.toggle('collapsed');
             if (mainContent) {
                 mainContent.classList.toggle('expanded');
@@ -241,29 +277,13 @@
         }
     }
 
-    // Toggle sidebar sections
-    document.querySelectorAll('.sidebar-title').forEach(title => {
-        title.addEventListener('click', function() {
-            this.classList.toggle('collapsed');
-            const links = this.nextElementSibling;
-            if (links && links.classList.contains('sidebar-links')) {
-                links.classList.toggle('collapsed');
-            }
-        });
-    });
-
-    // Only enable collapsible sections on large screens
-    function handleResize() {
-        const sidebarTitles = document.querySelectorAll('.sidebar-title');
-        const sidebarLinks = document.querySelectorAll('.sidebar-links');
-
-        if (window.innerWidth <= 768) {
-            // On mobile, expand all sections
-            sidebarTitles.forEach(title => title.classList.remove('collapsed'));
-            sidebarLinks.forEach(links => links.classList.remove('collapsed'));
+    const activeSidebarLink = document.querySelector('#sidebar .nav-link.active');
+    if (activeSidebarLink && window.innerWidth > 768) {
+        const sidebar = document.getElementById('sidebar');
+        const sidebarBounds = sidebar.getBoundingClientRect();
+        const activeBounds = activeSidebarLink.getBoundingClientRect();
+        if (activeBounds.top < sidebarBounds.top || activeBounds.bottom > sidebarBounds.bottom) {
+            sidebar.scrollTop += activeBounds.top - sidebarBounds.top - 8;
         }
     }
-
-    window.addEventListener('resize', handleResize);
-    handleResize();
 </script>

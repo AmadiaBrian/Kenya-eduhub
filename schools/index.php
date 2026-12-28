@@ -19,6 +19,7 @@ $allowed_routes = [
     'disciplinary_document',
     'disciplinary_view',
     'duty-assignments',
+    'employees',
     'exam-types',
     'examination-heads',
     'examiners',
@@ -27,16 +28,22 @@ $allowed_routes = [
     'grading',
     'invoices',
     'librarians',
+    'messages',
     'parents',
+    'payroll',
     'performance',
     'profile',
+    'promotions',
     'results',
     'settings',
     'streams',
     'students',
     'subjects',
     'teachers',
+    'payroll',
     'timetable'
+    
+    
 ];
 
 // Validate route
@@ -250,35 +257,17 @@ if ($route === 'login') {
 
         /* Hero Section */
         .hero-section {
-            background: linear-gradient(135deg, #FF6B35 0%, #FF8C5A 50%, #008000 100%);
-            padding: 100px 20px;
-            text-align: center;
-            color: white;
-            position: relative;
-            overflow: hidden;
+            background: #F0F4F9;
+            padding: 64px 20px 76px;
+            color: #202124;
         }
 
         .hero-section::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="0.5"/></svg>');
-            background-size: 100px 100px;
-            opacity: 0.5;
+            content: none;
         }
 
         .hero-section::after {
-            content: '';
-            position: absolute;
-            top: -50%;
-            right: -50%;
-            width: 100%;
-            height: 100%;
-            background: radial-gradient(circle, rgba(255, 255, 255, 0.2) 0%, transparent 70%);
-            animation: float 6s ease-in-out infinite;
+            content: none;
         }
 
         @keyframes float {
@@ -289,49 +278,52 @@ if ($route === 'login') {
         .hero-content {
             max-width: 1200px;
             margin: 0 auto;
-            position: relative;
-            z-index: 1;
+            display: grid;
+            grid-template-columns: 0.92fr 1.08fr;
+            align-items: center;
+            gap: 64px;
         }
 
         .hero-badge {
-            display: inline-block;
-            background: rgba(255, 255, 255, 0.2);
-            color: white;
-            padding: 8px 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 107, 53, 0.1);
+            color: #FF6B35;
+            padding: 9px 14px;
             border-radius: 50px;
-            font-size: 14px;
+            font-size: 12px;
             font-weight: 600;
-            margin-bottom: 24px;
-            border: 1px solid rgba(255, 255, 255, 0.3);
+            margin-bottom: 22px;
+            border: 1px solid rgba(255, 107, 53, 0.18);
             text-transform: uppercase;
-            letter-spacing: 1px;
+            letter-spacing: 0.8px;
         }
 
         .hero-title {
-            font-size: 56px;
+            max-width: 600px;
+            font-size: clamp(42px, 5vw, 64px);
             font-weight: 800;
-            margin-bottom: 24px;
-            line-height: 1.2;
-            color: white;
-            text-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+            line-height: 1.08;
+            letter-spacing: -1.8px;
+            color: #202124;
         }
 
         .hero-subtitle {
-            font-size: 20px;
-            margin-bottom: 40px;
-            opacity: 0.95;
-            max-width: 800px;
-            margin-left: auto;
-            margin-right: auto;
-            line-height: 1.8;
-            color: rgba(255, 255, 255, 0.95);
+            font-size: 17px;
+            margin: 0 0 30px;
+            max-width: 540px;
+            line-height: 1.75;
+            color: #5f6368;
         }
 
         .hero-cta {
             display: flex;
             gap: 16px;
-            justify-content: center;
-            margin-bottom: 50px;
+            justify-content: flex-start;
+            flex-wrap: wrap;
+            margin-bottom: 0;
         }
 
         .hero-cta .btn-primary {
@@ -355,21 +347,135 @@ if ($route === 'login') {
         }
 
         .hero-cta .btn-secondary {
-            background: transparent;
-            color: white;
+            background: white;
+            color: #202124;
             padding: 16px 40px;
             border-radius: 50px;
             font-size: 16px;
             font-weight: 600;
             text-decoration: none;
-            border: 2px solid rgba(255, 255, 255, 0.5);
+            border: 1px solid #dadce0;
             cursor: pointer;
             transition: all 0.3s;
         }
 
         .hero-cta .btn-secondary:hover {
-            background: rgba(255, 255, 255, 0.15);
-            border-color: rgba(255, 255, 255, 0.8);
+            background: white;
+            border-color: #FF6B35;
+            color: #FF6B35;
+        }
+
+        .hero-visual {
+            min-height: 430px;
+            position: relative;
+            overflow: hidden;
+            border-radius: 22px;
+            background: #008000;
+            box-shadow: 0 20px 48px rgba(32, 33, 36, 0.16);
+        }
+
+        .hero-slide {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            transition: opacity 1.25s ease;
+            pointer-events: none;
+        }
+
+        .hero-slide.active {
+            opacity: 1;
+            z-index: 1;
+        }
+
+        .hero-slide img {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+            object-position: center 48%;
+            transform: scale(1.025);
+            transition: transform 6s ease;
+        }
+
+        .hero-slide.active img { transform: scale(1.08); }
+
+        .hero-slide::after {
+            content: '';
+            position: absolute;
+            inset: 45% 0 0;
+            background: linear-gradient(transparent, rgba(32, 33, 36, 0.68));
+        }
+
+        .hero-visual-caption {
+            position: absolute;
+            z-index: 1;
+            right: 20px;
+            bottom: 20px;
+            left: 20px;
+            padding: 18px 20px;
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        }
+
+        .hero-visual-icon {
+            width: 46px;
+            height: 46px;
+            flex: 0 0 46px;
+            display: grid;
+            place-items: center;
+            color: #008000;
+            background: rgba(0, 128, 0, 0.1);
+            border-radius: 12px;
+        }
+
+        .hero-visual-caption strong {
+            display: block;
+            color: #202124;
+            font-size: 15px;
+            margin-bottom: 3px;
+        }
+
+        .hero-visual-caption span:last-child {
+            color: #5f6368;
+            font-size: 13px;
+        }
+
+        .hero-slide-controls {
+            position: absolute;
+            z-index: 2;
+            top: 18px;
+            right: 18px;
+            display: flex;
+            gap: 8px;
+            padding: 8px 10px;
+            background: rgba(32, 33, 36, 0.34);
+            border-radius: 20px;
+        }
+
+        .hero-slide-control {
+            width: 9px;
+            height: 9px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.65);
+            cursor: pointer;
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .hero-slide-control[aria-current="true"] {
+            background: #FF6B35;
+            transform: scale(1.25);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .hero-slide,
+            .hero-slide img,
+            .hero-slide-control { transition: none; }
         }
 
         .hero-stats {
@@ -413,6 +519,76 @@ if ($route === 'login') {
             flex-direction: column;
             align-items: center;
             gap: 20px;
+        }
+
+        .site-header {
+            background: #F0F4F9;
+            border-bottom: 1px solid #e8eaed;
+        }
+
+        .site-nav {
+            max-width: 1200px;
+            min-height: 82px;
+            margin: 0 auto;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .site-nav .logo-container {
+            margin: 0;
+            gap: 0;
+            align-items: flex-start;
+        }
+
+        .site-nav-links {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+
+        .site-nav-links a {
+            color: #202124;
+            font-size: 14px;
+            font-weight: 500;
+            text-decoration: none;
+        }
+
+        .site-nav-links a:hover { color: #FF6B35; }
+
+        .site-nav-links .nav-account-link {
+            color: white;
+            background: #FF6B35;
+            border-radius: 25px;
+            padding: 11px 22px;
+        }
+
+        .site-nav-links .nav-account-link:hover {
+            color: white;
+            background: #e55a2b;
+        }
+
+        .overview-section {
+            padding: 72px 20px;
+            background: #F0F4F9;
+        }
+
+        .overview-content {
+            max-width: 900px;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        .overview-content p {
+            max-width: 820px;
+            margin: 0 auto 16px;
+            color: #5f6368;
+            font-size: 16px;
+            line-height: 1.8;
         }
 
         .logo-cta {
@@ -579,6 +755,128 @@ if ($route === 'login') {
             font-size: 14px;
             color: #5f6368;
             line-height: 1.7;
+        }
+
+        .benefits-section {
+            padding: 76px 20px 72px;
+        }
+
+        .benefits-heading {
+            max-width: 760px;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        .benefits-eyebrow {
+            display: inline-block;
+            margin-bottom: 14px;
+            color: #008000;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        .benefits-heading .section-subtitle {
+            margin: 0 auto 38px;
+            max-width: 680px;
+            line-height: 1.7;
+        }
+
+        .benefits-grid {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 22px;
+        }
+
+        .benefit-card {
+            min-height: 220px;
+            padding: 26px 24px;
+            align-items: flex-start;
+            gap: 0;
+            background: #fff;
+            border: 1px solid #e8eaed;
+            border-radius: 12px;
+            text-align: left;
+            transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+        }
+
+        .benefit-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255, 107, 53, 0.4);
+            box-shadow: 0 10px 26px rgba(32, 33, 36, 0.08);
+        }
+
+        .benefit-card .benefit-icon {
+            width: 48px;
+            height: 48px;
+            margin-bottom: 18px;
+            display: grid;
+            place-items: center;
+            background: rgba(0, 128, 0, 0.09);
+            border-radius: 12px;
+            font-size: 25px;
+        }
+
+        .benefit-card h3 {
+            margin-bottom: 9px;
+            font-size: 17px;
+            line-height: 1.35;
+        }
+
+        .benefit-card p {
+            color: #5f6368;
+            font-size: 14px;
+            line-height: 1.65;
+        }
+
+        .benefits-cta {
+            max-width: 1200px;
+            margin: 28px auto 0;
+            padding: 24px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            background: #fff;
+            border: 1px solid #e8eaed;
+            border-left: 4px solid #FF6B35;
+            border-radius: 10px;
+        }
+
+        .benefits-cta h3 {
+            margin-bottom: 5px;
+            color: #202124;
+            font-size: 18px;
+        }
+
+        .benefits-cta p {
+            margin: 0;
+            color: #5f6368;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        .benefits-cta a {
+            flex: 0 0 auto;
+            color: #FF6B35;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .benefits-cta a:hover { text-decoration: underline; }
+
+        @media (max-width: 900px) {
+            .benefits-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 600px) {
+            .benefits-grid { grid-template-columns: 1fr; gap: 14px; }
+            .benefit-card { min-height: 0; }
+            .benefits-cta { align-items: flex-start; flex-direction: column; padding: 22px; }
         }
 
         /* Auth Section */
@@ -909,102 +1207,126 @@ if ($route === 'login') {
                 text-align: center;
             }
 
-            .auth-info h1 {
-                font-size: 24px;
-            }
-
-            .auth-info p {
-                font-size: 14px;
-            }
-
-            .auth-form-container {
-                max-width: 100%;
-            }
+            .auth-info h1 { font-size: 24px; }
+            .auth-info p { font-size: 14px; }
+            .auth-form-container { max-width: 100%; }
         }
-        
+
         @media (max-width: 480px) {
-            .auth-container {
-                padding: 20px 16px;
-            }
-
-            .auth-info h1 {
-                font-size: 20px;
-            }
-
-            .auth-info p {
-                font-size: 13px;
-            }
-
-            .form-control {
-                padding: 12px 14px;
-                font-size: 15px;
-            }
-
-            .btn-primary {
-                padding: 11px 20px;
-                font-size: 13px;
-            }
-
-            .auth-tabs {
-                gap: 12px;
-            }
-
-            .auth-tab {
-                padding: 10px 12px;
-                font-size: 13px;
-            }
+            .auth-container { padding: 20px 16px; }
+            .auth-info h1 { font-size: 20px; }
+            .auth-info p { font-size: 13px; }
+            .form-control { padding: 12px 14px; font-size: 15px; }
+            .btn-primary { padding: 11px 20px; font-size: 14px; }
+            .auth-tabs { gap: 12px; }
+            .auth-tab { padding: 10px 12px; font-size: 13px; }
         }
-                font-size: 24px;
-            }
-            
-            .auth-info h1 {
-                font-size: 20px;
-            }
-            
-            .auth-info p {
-                font-size: 14px;
-            }
-            
-            .auth-tabs {
-                gap: 12px;
-            }
-            
-            .auth-tab {
-                padding: 10px 14px;
-                font-size: 13px;
-            }
-            
-            .auth-form h2 {
-                font-size: 20px;
-            }
-            
-            .auth-form p {
-                font-size: 14px;
-            }
-            
-            .form-control {
-                padding: 12px 14px;
-                font-size: 15px;
-            }
-            
-            .btn-primary {
-                padding: 11px 20px;
-                font-size: 14px;
-            }
+
+        /* Final layout refinements; retain the established Kenya EduHub palette. */
+        .feature-card {
+            background: #fff;
+            border: 1px solid #e8eaed;
+        }
+
+        .feature-card:hover { border-color: rgba(255, 107, 53, 0.35); }
+
+        .auth-section { padding: 64px 20px 72px; }
+
+        .auth-container {
+            max-width: 1100px;
+            background: #fff;
+            border: 1px solid #e8eaed;
+            border-radius: 16px;
+            box-shadow: 0 12px 36px rgba(32, 33, 36, 0.08);
+        }
+
+        .auth-form-container {
+            padding: 24px;
+            background: #F0F4F9;
+            border: 1px solid #e8eaed;
+            border-radius: 12px;
+        }
+
+        @media (max-width: 768px) {
+            .hero-section { padding: 44px 20px 56px; }
+            .hero-content { grid-template-columns: 1fr; gap: 32px; }
+            .hero-title { font-size: 42px; letter-spacing: -1px; }
+            .hero-visual { min-height: 330px; }
+            .site-nav { align-items: flex-start; flex-direction: column; }
+            .site-nav-links { justify-content: flex-start; gap: 14px 18px; }
+            .auth-form-container { padding: 18px; }
+        }
+
+        @media (max-width: 480px) {
+            .hero-title { font-size: 36px; }
+            .hero-cta { align-items: stretch; flex-direction: column; }
+            .hero-cta .btn-primary,
+            .hero-cta .btn-secondary { width: 100%; text-align: center; }
+            .hero-visual { min-height: 280px; }
         }
     </style>
 </head>
 <body class="login-page">
-    <div class="logo-container">
-        <?php require_once __DIR__ . '/../includes/logo.php'; ?>
-        <a href="#auth-section" class="logo-cta">Login to Your School</a>
-    </div>
+    <header class="site-header">
+        <nav class="site-nav" aria-label="Main navigation">
+            <div class="logo-container">
+                <?php require_once __DIR__ . '/../includes/logo.php'; ?>
+            </div>
+            <div class="site-nav-links">
+                <a href="#overview">About</a>
+                <a href="#features">School Features</a>
+                <a href="#how-it-works">How It Works</a>
+                <a href="#auth-section" class="nav-account-link">Login / Register</a>
+            </div>
+        </nav>
+    </header>
 
-    <!-- Features Section -->
+    <section class="hero-section">
+        <div class="hero-content">
+            <div class="hero-copy">
+                <span class="hero-badge"><span class="material-icons" aria-hidden="true">verified</span> Built for Kenyan schools</span>
+                <h1 class="hero-title">More time for teaching. Less time managing.</h1>
+                <p class="hero-subtitle">Bring student records, fees, attendance and communication into one clear view, so your school team can focus on learners.</p>
+                <div class="hero-cta">
+                    <a href="#auth-section" class="btn-primary">Access Your School</a>
+                    <a href="#features" class="btn-secondary">Explore Features</a>
+                </div>
+            </div>
+            <div class="hero-visual" id="heroSlideshow" aria-label="Kenya EduHub school images">
+                <div class="hero-slide active" aria-hidden="false">
+                    <img src="../assets/images/back.jpg" alt="Students studying together around a laptop" fetchpriority="high">
+                </div>
+                <div class="hero-slide" aria-hidden="true">
+                    <img src="../assets/images/Anjeline-C0XI691E.jpg" alt="Students learning together in a computer lab" loading="lazy">
+                </div>
+                <div class="hero-slide-controls" role="group" aria-label="Choose a hero image">
+                    <button class="hero-slide-control" type="button" aria-label="Show first image" aria-current="true"></button>
+                    <button class="hero-slide-control" type="button" aria-label="Show second image" aria-current="false"></button>
+                </div>
+                <div class="hero-visual-caption">
+                    <span class="hero-visual-icon material-icons" aria-hidden="true">school</span>
+                    <div>
+                        <strong>Learning works better together</strong>
+                        <span>Tools that connect classrooms, staff and families</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="overview-section" id="overview">
+        <div class="overview-content">
+            <h2 class="section-title">Who We Are</h2>
+            <p>Kenya EduHub is a comprehensive digital platform designed specifically for Kenyan schools to streamline administration, enhance communication, and improve educational outcomes.</p>
+            <p>Bring student management, parent access, teacher tools, fee tracking, attendance and CBC curriculum support together in one place.</p>
+        </div>
+    </section>
+
+    <!-- School services and features -->
     <section class="features-section">
-        <div class="container">
-            <h2 class="section-title">Comprehensive School Management Features</h2>
-            <p class="section-subtitle">Everything you need to run your school efficiently in one powerful platform</p>
+        <div class="container" id="features">
+            <h2 class="section-title">School Management Services</h2>
+            <p class="section-subtitle">Everything your school needs, organised in one platform</p>
 
             <div class="features-grid">
                 <div class="feature-card">
@@ -1057,7 +1379,7 @@ if ($route === 'login') {
     </section>
 
     <!-- How It Works Section -->
-    <section class="how-it-works-section">
+    <section class="how-it-works-section" id="how-it-works">
         <div class="container">
             <h2 class="section-title">How Kenya EduHub Works</h2>
             <p class="section-subtitle">A simple three-step process to transform your school administration</p>
@@ -1084,51 +1406,62 @@ if ($route === 'login') {
 
     <!-- Benefits Section -->
     <section class="benefits-section">
-        <h2 class="section-title">Why Choose Kenya EduHub?</h2>
-        <p class="section-subtitle">The trusted choice for schools across Kenya seeking modern education technology solutions</p>
+        <div class="benefits-heading">
+            <span class="benefits-eyebrow">A better way to run school</span>
+            <h2 class="section-title">Why Choose Kenya EduHub?</h2>
+            <p class="section-subtitle">Practical tools for the daily work of running a school, from the classroom to the office and home.</p>
+        </div>
 
         <div class="benefits-grid">
-                <div class="benefit-item">
-                    <span class="material-icons benefit-icon">check_circle</span>
-                    <h3>Comprehensive Features</h3>
-                    <p>All the tools you need to manage your school efficiently in one powerful platform. From student enrollment to graduation, handle every aspect of school administration without switching between multiple systems.</p>
-                </div>
-                <div class="benefit-item">
-                    <span class="material-icons benefit-icon">check_circle</span>
-                    <h3>Easy to Use</h3>
-                    <p>Intuitive interface designed for teachers and administrators with no technical expertise required. The system is user-friendly with clear navigation, making it easy for staff to adopt and use effectively from day one.</p>
-                </div>
-                <div class="benefit-item">
-                    <span class="material-icons benefit-icon">check_circle</span>
-                    <h3>Secure & Reliable</h3>
-                    <p>Bank-level security with encrypted data storage, secure login authentication, regular data backups, and compliance with data protection regulations. Your school information is always protected and accessible only to authorized users.</p>
-                </div>
-                <div class="benefit-item">
-                    <span class="material-icons benefit-icon">check_circle</span>
-                    <h3>24/7 Support</h3>
-                    <p>Dedicated support team available to help you with any questions, technical issues, or guidance. Get assistance via email, phone, or chat whenever you need it to ensure smooth operations.</p>
-                </div>
-                <div class="benefit-item">
-                    <span class="material-icons benefit-icon">check_circle</span>
-                    <h3>CBC Compliant</h3>
-                    <p>Fully aligned with Kenya's Competency-Based Curriculum requirements including assessment tools, rubric-based grading, progress reports, strand and sub-strand management, and all CBC reporting standards mandated by the Ministry of Education.</p>
-                </div>
-                <div class="benefit-item">
-                    <span class="material-icons benefit-icon">check_circle</span>
-                    <h3>Mobile Friendly</h3>
-                    <p>Access from any device - desktop, tablet, or mobile phone. The responsive design ensures you can manage your school from anywhere, whether you're in the office, at home, or on the go, with full functionality across all devices.</p>
-                </div>
+            <article class="benefit-item benefit-card">
+                <span class="material-icons benefit-icon" aria-hidden="true">dashboard</span>
+                <h3>School operations in one place</h3>
+                <p>Keep student records, classes, staff, fees and attendance together. Teams can find the information they need without switching between separate tools.</p>
+            </article>
+            <article class="benefit-item benefit-card">
+                <span class="material-icons benefit-icon" aria-hidden="true">groups</span>
+                <h3>Clearer family communication</h3>
+                <p>Give parents access to attendance, results and fee updates, with school communication connected to the records staff already manage.</p>
+            </article>
+            <article class="benefit-item benefit-card">
+                <span class="material-icons benefit-icon" aria-hidden="true">insights</span>
+                <h3>Useful academic insight</h3>
+                <p>Review grades and performance by learner, subject or class, then use reports to spot progress and areas that need attention.</p>
+            </article>
+            <article class="benefit-item benefit-card">
+                <span class="material-icons benefit-icon" aria-hidden="true">menu_book</span>
+                <h3>Support for CBC workflows</h3>
+                <p>Record assessments, track learning progress and manage strands and sub-strands alongside your school's wider academic records.</p>
+            </article>
+            <article class="benefit-item benefit-card">
+                <span class="material-icons benefit-icon" aria-hidden="true">devices</span>
+                <h3>Access across your devices</h3>
+                <p>Use the school portal on desktop, tablet or mobile, so authorised staff can work with school information wherever they are.</p>
+            </article>
+            <article class="benefit-item benefit-card">
+                <span class="material-icons benefit-icon" aria-hidden="true">shield</span>
+                <h3>Account-based access</h3>
+                <p>School users sign in to access their portal, with school records available through authenticated accounts.</p>
+            </article>
             </div>
+
+        <div class="benefits-cta">
+            <div>
+                <h3>Bring your school's daily work together</h3>
+                <p>Explore the tools for learners, staff, families and administration in one connected platform.</p>
+            </div>
+            <a href="#features">Explore school features <span aria-hidden="true">→</span></a>
+        </div>
     </section>
 
     <!-- CTA Section -->
     <section class="cta-section">
         <div class="container">
-            <h2 class="section-title">Ready to Transform Your School?</h2>
-            <p class="section-subtitle">Join hundreds of Kenyan schools already using Kenya EduHub to streamline operations and improve educational outcomes</p>
+            <h2 class="section-title">Ready to organise your school?</h2>
+            <p class="section-subtitle">Create your school account or access your dashboard to get started.</p>
             <div class="cta-buttons">
-                <a href="#auth-section" class="cta-button primary">Register Your School</a>
-                <a href="#features" class="cta-button secondary">Learn More</a>
+                <a href="#auth-section" class="cta-button primary">Login or Register</a>
+                <a href="#overview" class="cta-button secondary">Learn More</a>
             </div>
         </div>
     </section>
@@ -1137,13 +1470,9 @@ if ($route === 'login') {
     <section class="auth-section" id="auth-section">
         <div class="auth-container">
         <div class="auth-info">
-            <?php require_once __DIR__ . '/../includes/logo.php'; ?>
-            <br>
-            <br>
-
-            <h1>Kenya EduHub School Management System</h1>
-            <p>A comprehensive digital platform designed specifically for Kenyan schools to streamline administration, enhance communication, and improve educational outcomes. Our system integrates student management, parent portals, teacher tools, fee management, attendance tracking, and CBC curriculum support into one unified solution.</p>
-            <p>Join 500+ schools across Kenya already using Kenya EduHub to transform their educational institutions with modern technology and data-driven decision making.</p>
+            <h2 class="section-title" style="text-align:left">Get Started with Kenya EduHub</h2>
+            <p>Sign in to your school dashboard or register your school to bring administration, learning and communication together.</p>
+            <p>Our platform supports schools across Kenya with student records, parent access, teacher tools, fee management, attendance tracking and CBC curriculum workflows.</p>
         </div>
         
         <div class="auth-form-container">
@@ -1170,7 +1499,7 @@ if ($route === 'login') {
                             <input type="password" class="form-control" id="loginPassword" placeholder="Enter your password" required autocomplete="current-password">
                         </div>
                         <a href="#" class="forgot-link">Forgot Password?</a>
-                        <button type="submit" class="btn-primary">Next</button>
+                        <button type="submit" class="btn-primary">Login to Dashboard</button>
                     </form>
                 </div>
             </div>
@@ -1225,18 +1554,43 @@ if ($route === 'login') {
                             <textarea class="form-control" id="schoolAddress" rows="2" placeholder="Enter school address" required></textarea>
                         </div>
                         <button type="submit" class="btn-primary">Register School</button>
-                        <br>
-                        <br>
-                        <br>
-                        <br>
                     </form>
                 </div>
             </div>
         </div>
     </div>
-    
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        // Smoothly rotate the hero photos; leave motion under the visitor's control when requested.
+        const heroSlideshow = document.getElementById('heroSlideshow');
+        if (heroSlideshow) {
+            const heroSlides = Array.from(heroSlideshow.querySelectorAll('.hero-slide'));
+            const heroControls = Array.from(heroSlideshow.querySelectorAll('.hero-slide-control'));
+            const reduceHeroMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            let activeHeroSlide = 0;
+
+            const showHeroSlide = (index) => {
+                activeHeroSlide = index;
+                heroSlides.forEach((slide, slideIndex) => {
+                    const isActive = slideIndex === activeHeroSlide;
+                    slide.classList.toggle('active', isActive);
+                    slide.setAttribute('aria-hidden', String(!isActive));
+                    heroControls[slideIndex].setAttribute('aria-current', String(isActive));
+                });
+            };
+
+            heroControls.forEach((control, index) => {
+                control.addEventListener('click', () => showHeroSlide(index));
+            });
+
+            if (!reduceHeroMotion && heroSlides.length > 1) {
+                window.setInterval(() => {
+                    if (!document.hidden) showHeroSlide((activeHeroSlide + 1) % heroSlides.length);
+                }, 5500);
+            }
+        }
+
         // Tab switching
         document.querySelectorAll('.auth-tab').forEach(tab => {
             tab.addEventListener('click', function() {

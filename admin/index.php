@@ -14,6 +14,7 @@ $allowed_routes = [
     'login',
     'logout',
     'dashboard',
+    'messages',
     'users',
     'resources',
     'reports',

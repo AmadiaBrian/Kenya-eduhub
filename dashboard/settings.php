@@ -840,7 +840,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <h2>Account Settings</h2>
                 </div>
                 <div class="card-body">
-                    <div class="settings-section">
+                    <div class="settings-section" id="email-notifications">
                         <h3>Email Notifications</h3>
                         <p class="settings-description">Choose which email notifications you want to receive.</p>
 
@@ -861,7 +861,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         <div class="form-check">
                             <input type="checkbox" class="form-check-input" id="email_updates" name="email_updates" <?php echo ($user_settings['email_updates'] ?? 0) ? 'checked' : ''; ?>>
                             <label class="form-check-label" for="email_updates">
-                                Notify me about platform updates and new features
+                                Email me about platform updates, new features, and newly uploaded resources
                             </label>
                         </div>
                     </div>

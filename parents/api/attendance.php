@@ -4,6 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../../config.php';
+require_once __DIR__ . '/../includes/academic_year_filter.php';
 
 header('Content-Type: application/json');
 
@@ -29,7 +30,7 @@ $parent_id = $_SESSION['parent_id'];
 $school_id = $_SESSION['school_id'];
 $selected_child_id = $_GET['child_id'] ?? null;
 $selected_term = $_GET['term'] ?? null;
-$selected_year = $_GET['year'] ?? date('Y');
+$selected_year = (int)($_GET['year'] ?? date('Y'));
 
 // Load calendar helpers
 require_once __DIR__ . '/../../includes/calendar_helpers.php';
@@ -72,6 +73,27 @@ try {
     
     if (!$selected_child_id && !empty($children)) {
         $selected_child_id = $children[0]['id'];
+    }
+
+    $selectedChild = null;
+    foreach ($children as $child) {
+        if ((string)$child['id'] === (string)$selected_child_id) {
+            $selectedChild = $child;
+            break;
+        }
+    }
+    if ($selectedChild) {
+        $yearContext = parentStudentAcademicYearOptions($pdo, (int)$school_id, (int)$selectedChild['id'], $selectedChild['admission_date'] ?? null);
+        $requestedYear = filter_var($_GET['year'] ?? $yearContext['current_year'], FILTER_VALIDATE_INT);
+        $selected_year = in_array($requestedYear, $yearContext['years'], true) ? $requestedYear : $yearContext['current_year'];
+        $years = $yearContext['years'];
+        $stmt = $pdo->prepare("SELECT term_name, year, start_date, end_date FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
+        $stmt->execute([$school_id, $selected_year]);
+        $term_records = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $terms = array_column($term_records, 'term_name') ?: ['Term 1', 'Term 2', 'Term 3'];
+        if (!in_array($selected_term, $terms, true)) {
+            $selected_term = $terms[0];
+        }
     }
     
     $attendance_data = [

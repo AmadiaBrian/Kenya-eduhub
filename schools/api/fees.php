@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                      FROM fee_structure fs
                      JOIN classes c ON fs.class_id = c.id
                      WHERE fs.school_id = ?
-                     ORDER BY fs.year DESC, fs.term, c.class_name";
+                     ORDER BY fs.year DESC, fs.term, c.sort_order, c.class_name";
             
             $stmt = $pdo->prepare($query);
             $stmt->execute([$school_id]);
@@ -108,24 +108,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                      COALESCE(SUM(fp.amount), 0) as paid_amount,
                      fs.amount - COALESCE(SUM(fp.amount), 0) as balance
                      FROM students s
-                     LEFT JOIN classes c ON s.class_id = c.id
-                     LEFT JOIN streams st ON s.stream_id = st.id
-                     LEFT JOIN fee_structure fs ON c.id = fs.class_id AND fs.term = ? AND fs.year = ?
+                     LEFT JOIN academic_years ay ON ay.school_id = s.school_id AND ay.year = ?
+                     LEFT JOIN student_enrollments se ON se.student_id = s.id AND se.school_id = s.school_id AND se.academic_year_id = ay.id
+                     LEFT JOIN classes c ON c.id = COALESCE(se.class_id, s.class_id)
+                     LEFT JOIN streams st ON st.id = COALESCE(se.stream_id, s.stream_id)
+                     LEFT JOIN fee_structure fs ON fs.class_id = c.id AND fs.term = ? AND fs.year = ?
                      LEFT JOIN fee_payments fp ON s.id = fp.student_id AND fp.term = ? AND fp.year = ? AND fp.status = 'completed' AND (fp.fee_type = fs.fee_type OR (fp.fee_type IS NULL AND fs.fee_type = 'Tuition'))
-                     WHERE s.school_id = ? AND s.status = 'active'";
+                     WHERE s.school_id = ? AND (se.id IS NOT NULL OR s.status = 'active')";
             
-            $params = [$term, $year, $term, $year, $school_id];
+            $params = [$year, $term, $year, $term, $year, $school_id];
             
             error_log("Balances query params: term=$term, year=$year, school_id=$school_id, class_id=$class_id, stream_id=$stream_id");
             
             // Add optional filters
             if (!empty($class_id)) {
-                $query .= " AND s.class_id = ?";
+                $query .= " AND COALESCE(se.class_id, s.class_id) = ?";
                 $params[] = $class_id;
             }
             
             if (!empty($stream_id)) {
-                $query .= " AND s.stream_id = ?";
+                $query .= " AND COALESCE(se.stream_id, s.stream_id) = ?";
                 $params[] = $stream_id;
             }
             

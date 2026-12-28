@@ -57,6 +57,14 @@ try {
     $stmt = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM school_withdrawals WHERE school_id = ? AND status = 'pending'");
     $stmt->execute([$school_id]);
     $pending_withdrawals = (float) $stmt->fetchColumn();
+    if ($pdo->query("SHOW TABLES LIKE 'employee_payroll_disbursements'")->fetchColumn()) {
+        $payrollPendingStmt = $pdo->prepare(
+            "SELECT COALESCE(SUM(amount), 0) FROM employee_payroll_disbursements
+             WHERE school_id = ? AND status IN ('initiating','pending')"
+        );
+        $payrollPendingStmt->execute([$school_id]);
+        $pending_withdrawals += (float)$payrollPendingStmt->fetchColumn();
+    }
 } catch (PDOException $e) {
     error_log("Failed to fetch pending withdrawals: " . $e->getMessage());
 }

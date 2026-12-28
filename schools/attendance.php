@@ -27,7 +27,7 @@ $calendar_status = getSchoolCalendarStatus($pdo, $school_id);
 
 // Fetch classes for this school
 try {
-    $stmt = $pdo->prepare("SELECT id, class_name FROM classes WHERE school_id = ? ORDER BY class_name");
+    $stmt = $pdo->prepare("SELECT id, class_name FROM classes WHERE school_id = ? ORDER BY sort_order, class_name");
     $stmt->execute([$school_id]);
     $classes = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
@@ -40,7 +40,7 @@ try {
                           FROM streams s 
                           LEFT JOIN classes c ON s.class_id = c.id 
                           WHERE c.school_id = ? 
-                          ORDER BY c.class_name, s.stream_name");
+                          ORDER BY c.sort_order, c.class_name, s.stream_name");
     $stmt->execute([$school_id]);
     $all_streams = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
@@ -51,6 +51,22 @@ try {
 $selected_class = $_GET['class_id'] ?? '';
 $selected_stream = $_GET['stream_id'] ?? '';
 $selected_date = $_GET['date'] ?? date('Y-m-d');
+$selected_attendance_year = $_GET['attendance_year'] ?? '';
+$selected_attendance_status = $_GET['attendance_status'] ?? '';
+$attendance_search = trim((string)($_GET['search'] ?? ''));
+$date_from = $_GET['date_from'] ?? '';
+$date_to = $_GET['date_to'] ?? '';
+
+$attendance_years = [];
+try {
+    $stmt = $pdo->prepare("SELECT DISTINCT YEAR(a.date) AS attendance_year
+                           FROM attendance a JOIN students s ON s.id = a.student_id
+                           WHERE s.school_id = ? ORDER BY attendance_year DESC");
+    $stmt->execute([$school_id]);
+    $attendance_years = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+} catch (PDOException $e) {
+    $attendance_years = [];
+}
 
 // Fetch streams for selected class
 $streams = [];
@@ -114,9 +130,15 @@ try {
         $params[] = $selected_stream;
     }
     
-    // Filter by date range if specified
-    $date_from = $_GET['date_from'] ?? '';
-    $date_to = $_GET['date_to'] ?? '';
+    if (in_array($selected_attendance_status, ['present', 'absent', 'late', 'excused'], true)) {
+        $query .= " AND a.status = ?";
+        $params[] = $selected_attendance_status;
+    }
+
+    if (ctype_digit((string)$selected_attendance_year) && in_array((int)$selected_attendance_year, $attendance_years, true)) {
+        $query .= " AND YEAR(a.date) = ?";
+        $params[] = (int)$selected_attendance_year;
+    }
     
     if ($date_from) {
         $query .= " AND a.date >= ?";
@@ -399,6 +421,21 @@ try {
             color: #202124;
             margin-bottom: 16px;
         }
+
+        .attendance-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+        }
+        .attendance-filter-grid .form-group { min-width: 0; }
+        .attendance-filter-grid label { display: block; margin: 0 0 6px; color: #3c4043; font-size: 12px; font-weight: 600; }
+        .attendance-filter-grid .form-control { min-width: 0; height: 42px; border-radius: 8px; }
+        .attendance-filter-grid .attendance-search-wrap { position: relative; }
+        .attendance-search-wrap .material-symbols-outlined {
+            position: absolute; top: 50%; left: 12px; color: #5f6368; font-size: 19px;
+            transform: translateY(-50%); pointer-events: none;
+        }
+        .attendance-search-wrap input { padding-left: 40px; }
 
         .btn-success {
             background: #1e8e3e;
@@ -807,9 +844,14 @@ try {
         <!-- Search and Filter Section -->
         <div class="filter-section" style="margin: 0 0 24px 0; padding: 24px;">
             <div class="card-title">Filter Students</div>
-            <form method="GET" action="" class="form-grid">
+            <form method="GET" action="" class="attendance-filter-grid">
+                <div class="form-group attendance-search-wrap">
+                    <label for="attendanceSearch">Search attendance</label>
+                    <span class="material-symbols-outlined" aria-hidden="true">search</span>
+                    <input type="search" name="search" id="attendanceSearch" class="form-control" value="<?php echo htmlspecialchars($attendance_search, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Student name or admission no." oninput="filterAttendanceRows()">
+                </div>
                 <div class="form-group">
-                    <label>Class</label>
+                    <label for="classSelect">Class</label>
                     <select name="class_id" id="classSelect" class="form-control" required onchange="updateStreams(); this.form.submit()">
                         <option value="">Select Class</option>
                         <?php foreach ($classes as $class): ?>
@@ -820,7 +862,7 @@ try {
                     </select>
                 </div>
                 <div class="form-group">
-                    <label>Stream</label>
+                    <label for="streamSelect">Stream</label>
                     <select name="stream_id" id="streamSelect" class="form-control" onchange="this.form.submit()">
                         <option value="">All Streams</option>
                         <?php foreach ($streams as $stream): ?>
@@ -831,16 +873,34 @@ try {
                     </select>
                 </div>
                 <div class="form-group">
-                    <label>Date</label>
+                    <label>Attendance date</label>
                     <input type="date" name="date" class="form-control" value="<?php echo htmlspecialchars($selected_date); ?>" onchange="this.form.submit()">
                 </div>
                 <div class="form-group">
-                    <label>From</label>
-                    <input type="date" name="date_from" class="form-control" value="<?php echo htmlspecialchars($date_from ?? ''); ?>" onchange="this.form.submit()">
+                    <label for="attendanceYearFilter">Attendance year</label>
+                    <select name="attendance_year" id="attendanceYearFilter" class="form-control" onchange="this.form.submit()">
+                        <option value="">All years</option>
+                        <?php foreach ($attendance_years as $attendance_year): ?>
+                            <option value="<?php echo $attendance_year; ?>" <?php echo (string)$selected_attendance_year === (string)$attendance_year ? 'selected' : ''; ?>><?php echo $attendance_year; ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div class="form-group">
-                    <label>To</label>
-                    <input type="date" name="date_to" class="form-control" value="<?php echo htmlspecialchars($date_to ?? ''); ?>" onchange="this.form.submit()">
+                    <label for="attendanceStatusFilter">Status</label>
+                    <select name="attendance_status" id="attendanceStatusFilter" class="form-control" onchange="this.form.submit()">
+                        <option value="">All statuses</option>
+                        <?php foreach (['present' => 'Present', 'absent' => 'Absent', 'late' => 'Late', 'excused' => 'Excused'] as $status_value => $status_label): ?>
+                            <option value="<?php echo $status_value; ?>" <?php echo $selected_attendance_status === $status_value ? 'selected' : ''; ?>><?php echo $status_label; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="attendanceDateFrom">From</label>
+                    <input type="date" name="date_from" id="attendanceDateFrom" class="form-control" value="<?php echo htmlspecialchars($date_from); ?>" onchange="this.form.submit()">
+                </div>
+                <div class="form-group">
+                    <label for="attendanceDateTo">To</label>
+                    <input type="date" name="date_to" id="attendanceDateTo" class="form-control" value="<?php echo htmlspecialchars($date_to); ?>" onchange="this.form.submit()">
                 </div>
             </form>
         </div>
@@ -863,7 +923,7 @@ try {
             <div class="card-title">Mark Attendance - <?php echo htmlspecialchars($selected_date); ?></div>
             <div class="table-responsive">
                 <form id="attendanceForm">
-                    <table class="table" style="min-width: 800px;">
+                    <table class="table" id="currentAttendanceTable" style="min-width: 800px;">
                             <thead>
                                 <tr>
                                     <th>Adm No</th>
@@ -925,7 +985,7 @@ try {
         <div class="card" style="padding: 0; margin: 0 0 24px 0;">
             <div class="card-title" style="padding: 16px;">Past Attendance Records</div>
             <div class="table-responsive" style="padding: 0; width: 100%; overflow-x: auto;">
-                <table class="table" style="width: 100%; margin: 0;">
+                <table class="table" id="pastAttendanceTable" style="width: 100%; margin: 0;">
                         <thead>
                             <tr>
                                 <th>Date</th>
@@ -967,6 +1027,18 @@ try {
     
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+        function filterAttendanceRows() {
+            const query = (document.getElementById('attendanceSearch')?.value || '').trim().toLowerCase();
+            ['currentAttendanceTable', 'pastAttendanceTable'].forEach(function (tableId) {
+                const table = document.getElementById(tableId);
+                if (!table) return;
+                table.querySelectorAll('tbody tr').forEach(function (row) {
+                    row.style.display = !query || row.textContent.toLowerCase().includes(query) ? '' : 'none';
+                });
+            });
+        }
+        filterAttendanceRows();
+
         // Store all streams data for dynamic filtering
         const allStreamsData = <?php echo json_encode($all_streams); ?>;
         

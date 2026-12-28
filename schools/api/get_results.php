@@ -46,19 +46,21 @@ try {
                      LIMIT 1) as grade_points
             FROM academic_performance ap
             JOIN students s ON ap.student_id = s.id
-            LEFT JOIN classes c ON s.class_id = c.id
-            LEFT JOIN streams st ON s.stream_id = st.id
+            LEFT JOIN academic_years ay ON ay.school_id = s.school_id AND ay.year = ap.year
+            LEFT JOIN student_enrollments se ON se.student_id = s.id AND se.school_id = s.school_id AND se.academic_year_id = ay.id
+            LEFT JOIN classes c ON c.id = COALESCE(se.class_id, s.class_id)
+            LEFT JOIN streams st ON st.id = COALESCE(se.stream_id, s.stream_id)
             LEFT JOIN exam_types et ON ap.exam_type_id = et.id
             WHERE s.school_id = ?";
     $params = [$school_id, $school_id];
 
     if ($class_id) {
-        $sql .= " AND s.class_id = ?";
+        $sql .= " AND COALESCE(se.class_id, s.class_id) = ?";
         $params[] = $class_id;
     }
 
     if ($stream_id) {
-        $sql .= " AND s.stream_id = ?";
+        $sql .= " AND COALESCE(se.stream_id, s.stream_id) = ?";
         $params[] = $stream_id;
     }
 
@@ -114,11 +116,6 @@ try {
     foreach ($performance as $row) {
         $student_id = $row['student_id'];
         $subject_name = $row['subject'];
-
-        // Only include if student is assigned to this subject
-        if (!isset($student_assignments[$student_id]) || !in_array($subject_name, $student_assignments[$student_id])) {
-            continue; // Skip this record - student not assigned to subject
-        }
 
         $key = $row['student_id'] . '_' . $row['term'] . '_' . $row['year'] . '_' . ($row['exam_type_id'] ?? '');
 

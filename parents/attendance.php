@@ -5,6 +5,7 @@ $parent_id = $_SESSION['parent_id'];
 $parent_name = $_SESSION['parent_name'] ?? 'Parent';
 $school_id = $_SESSION['school_id'];
 $school_name = $_SESSION['school_name'] ?? '';
+require_once __DIR__ . '/includes/academic_year_filter.php';
 
 $selected_child_id = $_GET['child_id'] ?? null;
 
@@ -24,22 +25,33 @@ try {
     if (!$selected_child_id && !empty($children)) {
         $selected_child_id = $children[0]['id'];
     }
+
+    $selected_child = null;
+    foreach ($children as $child) {
+        if ((string)$child['id'] === (string)$selected_child_id) {
+            $selected_child = $child;
+            break;
+        }
+    }
+    $calendar_year = (int)date('Y');
+    $year_context = $selected_child
+        ? parentStudentAcademicYearOptions($pdo, (int)$school_id, (int)$selected_child['id'], $selected_child['admission_date'] ?? null, $calendar_year)
+        : ['current_year' => $calendar_year, 'years' => [$calendar_year, $calendar_year - 1, $calendar_year - 2]];
+    $attendance_year_options = $year_context['years'];
+    $requested_year = filter_var($_GET['year'] ?? $year_context['current_year'], FILTER_VALIDATE_INT);
+    $selected_year = in_array($requested_year, $attendance_year_options, true) ? $requested_year : $year_context['current_year'];
     
     // Get attendance data for selected child
     $attendance_data = [];
     if ($selected_child_id) {
-        $stmt = $pdo->prepare("SELECT s.*, c.class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE s.id = ?");
-        $stmt->execute([$selected_child_id]);
-        $selected_child = $stmt->fetch();
-        
         if ($selected_child) {
             // Get attendance records for this student
             $stmt = $pdo->prepare("SELECT a.*, s.admission_number, s.first_name, s.last_name
                                    FROM attendance a
                                    JOIN students s ON a.student_id = s.id
-                                   WHERE a.student_id = ?
+                                   WHERE a.student_id = ? AND YEAR(a.date) = ?
                                    ORDER BY a.date DESC");
-            $stmt->execute([$selected_child_id]);
+            $stmt->execute([$selected_child_id, $selected_year]);
             $attendance_records = $stmt->fetchAll();
             
             // Calculate attendance statistics
@@ -593,11 +605,21 @@ try {
             <h2 class="card-title">Select Child</h2>
             <div class="filter-group">
                 <label for="child_id">Child</label>
-                <select class="form-control" id="child_id" name="child_id" onchange="window.location.href='attendance?child_id='+this.value">
+                <select class="form-control" id="child_id" name="child_id" onchange="updateAttendanceFilters()">
                     <option value="">Select a child</option>
                     <?php foreach ($children as $child): ?>
                         <option value="<?php echo $child['id']; ?>" <?php echo $selected_child_id == $child['id'] ? 'selected' : ''; ?>>
                             <?php echo htmlspecialchars($child['first_name'] . ' ' . $child['last_name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="filter-group" style="margin-top: 15px;">
+                <label for="attendanceYearFilter">Academic year</label>
+                <select class="form-control" id="attendanceYearFilter" name="year" onchange="updateAttendanceFilters()">
+                    <?php foreach ($attendance_year_options as $attendance_year): ?>
+                        <option value="<?php echo (int)$attendance_year; ?>" <?php echo (int)$selected_year === (int)$attendance_year ? 'selected' : ''; ?>>
+                            <?php echo (int)$attendance_year === (int)$year_context['current_year'] ? (int)$attendance_year . ' (current enrollment)' : (int)$attendance_year; ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -717,6 +739,15 @@ try {
     </main>
     
     <script>
+        function updateAttendanceFilters() {
+            const params = new URLSearchParams();
+            const childId = document.getElementById('child_id').value;
+            const year = document.getElementById('attendanceYearFilter').value;
+            if (childId) params.set('child_id', childId);
+            if (year) params.set('year', year);
+            window.location.href = `attendance?${params.toString()}`;
+        }
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const mainContent = document.getElementById('mainContent');

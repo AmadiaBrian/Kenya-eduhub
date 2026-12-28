@@ -12,6 +12,7 @@ $route = rtrim($route, '/');
 // Whitelist of allowed routes
 $allowed_routes = [
     'dashboard',
+    'messages',
     'profile',
     'settings',
     'maintenance'
@@ -83,6 +84,8 @@ if ($route === 'dashboard') {
     require __DIR__ . '/dashboard.php';
 } elseif ($route === 'profile') {
     require __DIR__ . '/profile.php';
+} elseif ($route === 'messages') {
+    require __DIR__ . '/messages.php';
 } elseif ($route === 'settings') {
     require __DIR__ . '/settings.php';
 } elseif ($route === 'maintenance') {

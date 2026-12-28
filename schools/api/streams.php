@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         } else {
             // Return unique stream names with aggregated data
             $query = "SELECT s.stream_name, 
-                             GROUP_CONCAT(DISTINCT c.class_name ORDER BY c.class_level, c.class_name SEPARATOR ', ') as class_names,
+                             GROUP_CONCAT(DISTINCT c.class_name ORDER BY c.sort_order, c.class_name SEPARATOR ', ') as class_names,
                              GROUP_CONCAT(DISTINCT c.class_level ORDER BY c.class_level SEPARATOR ', ') as class_levels,
                              SUM(s.capacity) as total_capacity,
                              (SELECT COUNT(*) FROM students st JOIN streams s2 ON st.stream_id = s2.id WHERE s2.stream_name = s.stream_name) as student_count

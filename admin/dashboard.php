@@ -102,6 +102,7 @@ try {
     <meta http-equiv="Expires" content="0">
     <title>Admin Dashboard - Kenya EduHub</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <script>window.currentCSRFToken = "<?php echo $csrf_token; ?>";</script>
     <style>
@@ -1241,7 +1242,11 @@ try {
                     <?php if (!empty($recent_resources)): ?>
                         <?php foreach ($recent_resources as $resource): ?>
                             <?php 
-                            $fileType = strtoupper($resource['type'] ?? 'FILE');
+                            $filePath = $resource['filename'] ?? $resource['file_path'] ?? '';
+                            $fileType = strtoupper(pathinfo($filePath, PATHINFO_EXTENSION));
+                            if (!in_array($fileType, ['PDF', 'DOC', 'DOCX', 'PPT', 'PPTX', 'XLS', 'XLSX', 'TXT'], true)) {
+                                $fileType = strtoupper(trim((string) ($resource['type'] ?? 'FILE')));
+                            }
                             $iconClass = 'fa-file';
                             $iconColor = '#5f6368';
                             
@@ -1251,14 +1256,17 @@ try {
                                     $iconColor = '#d32f2f';
                                     break;
                                 case 'DOC':
+                                case 'DOCX':
                                     $iconClass = 'fa-file-word';
                                     $iconColor = '#1976d2';
                                     break;
                                 case 'PPT':
+                                case 'PPTX':
                                     $iconClass = 'fa-file-powerpoint';
                                     $iconColor = '#f57c00';
                                     break;
                                 case 'XLS':
+                                case 'XLSX':
                                     $iconClass = 'fa-file-excel';
                                     $iconColor = '#388e3c';
                                     break;

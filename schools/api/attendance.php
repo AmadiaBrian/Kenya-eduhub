@@ -104,8 +104,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $query = "SELECT a.*, s.admission_number, s.first_name, s.last_name, c.class_name, st.stream_name 
                   FROM attendance a 
                   JOIN students s ON a.student_id = s.id 
-                  LEFT JOIN classes c ON s.class_id = c.id 
-                  LEFT JOIN streams st ON s.stream_id = st.id 
+                  LEFT JOIN academic_years ay ON ay.school_id = s.school_id AND ay.year = YEAR(a.date)
+                  LEFT JOIN student_enrollments se ON se.student_id = s.id AND se.school_id = s.school_id AND se.academic_year_id = ay.id
+                  LEFT JOIN classes c ON c.id = COALESCE(se.class_id, s.class_id)
+                  LEFT JOIN streams st ON st.id = COALESCE(se.stream_id, s.stream_id)
                   WHERE s.school_id = ?";
         $params = [$school_id];
         
@@ -120,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         if ($class_id) {
-            $query .= " AND s.class_id = ?";
+            $query .= " AND COALESCE(se.class_id, s.class_id) = ?";
             $params[] = $class_id;
         }
         

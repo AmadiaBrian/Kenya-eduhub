@@ -65,7 +65,7 @@ try {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     )");
     
-    $stmt = $conn->prepare("SELECT * FROM admin_sms_settings LIMIT 1");
+    $stmt = $conn->prepare("SELECT * FROM admin_sms_settings ORDER BY id ASC LIMIT 1");
     $stmt->execute();
     $result = $stmt->get_result();
     $sms_settings = $result->fetch_assoc();
@@ -466,16 +466,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                     )");
                     
-                    // Check if settings exist
-                    $stmt = $conn->prepare("SELECT COUNT(*) as count FROM admin_sms_settings");
+                    // Update the existing settings row, or create it if none exists
+                    $stmt = $conn->prepare("SELECT id FROM admin_sms_settings ORDER BY id ASC LIMIT 1");
                     $stmt->execute();
                     $result = $stmt->get_result();
-                    $row = $result->fetch_assoc();
+                    $settings_row = $result->fetch_assoc();
                     
-                    if ($row['count'] > 0) {
-                        // Update existing settings
-                        $stmt = $conn->prepare("UPDATE admin_sms_settings SET sms_provider = ?, mobitech_api_key = ?, mobitech_sender_id = ?, textsms_api_key = ?, textsms_partner_id = ?, textsms_sender_id = ?, sms_enabled = ? WHERE id = 1");
-                        $stmt->bind_param("ssssssi", $sms_provider, $mobitech_api_key, $mobitech_sender_id, $textsms_api_key, $textsms_partner_id, $textsms_sender_id, $sms_enabled);
+                    if ($settings_row) {
+                        $settings_id = (int) $settings_row['id'];
+                        $stmt = $conn->prepare("UPDATE admin_sms_settings SET sms_provider = ?, mobitech_api_key = ?, mobitech_sender_id = ?, textsms_api_key = ?, textsms_partner_id = ?, textsms_sender_id = ?, sms_enabled = ? WHERE id = ?");
+                        $stmt->bind_param("ssssssii", $sms_provider, $mobitech_api_key, $mobitech_sender_id, $textsms_api_key, $textsms_partner_id, $textsms_sender_id, $sms_enabled, $settings_id);
                         $stmt->execute();
                     } else {
                         // Insert new settings
@@ -485,7 +485,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     
                     // Refresh settings
-                    $stmt = $conn->prepare("SELECT * FROM admin_sms_settings LIMIT 1");
+                    $stmt = $conn->prepare("SELECT * FROM admin_sms_settings ORDER BY id ASC LIMIT 1");
                     $stmt->execute();
                     $result = $stmt->get_result();
                     $sms_settings = $result->fetch_assoc();
@@ -736,9 +736,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#FF6B35">
     <title>Settings - Kenya EduHub</title>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
     <style>
+        @font-face {
+            font-family: 'Material Symbols Outlined';
+            font-style: normal;
+            font-weight: 100 700;
+            font-display: swap;
+            src: url('../assets/fonts/MaterialSymbolsOutlined.woff2') format('woff2');
+        }
+
+        .material-symbols-outlined {
+            font-family: 'Material Symbols Outlined';
+            font-weight: normal;
+            font-style: normal;
+            font-size: 24px;
+            line-height: 1;
+            letter-spacing: normal;
+            text-transform: none;
+            display: inline-block;
+            white-space: nowrap;
+            word-wrap: normal;
+            direction: ltr;
+            font-feature-settings: 'liga';
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+            -webkit-font-smoothing: antialiased;
+        }
+
         :root {
             --primary-color: #1a73e8;
             --secondary-color: #5f6368;
@@ -1387,6 +1411,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             #banksSection .banks-table-wrap { border-radius: 6px; }
         }
 
+        /* Group M-Pesa fields into a compact grid while retaining the current theme colors. */
+        .mpesa-settings-form {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+        .mpesa-settings-form > .card.mb-4 {
+            min-width: 0;
+            margin: 0 !important;
+        }
+        .mpesa-settings-form > .card.mb-4:has(#sandboxCard),
+        .mpesa-settings-form > .card.mb-4:has(.alert-info),
+        .mpesa-settings-form > .card.mb-4:last-of-type {
+            grid-column: 1 / -1;
+        }
+        .mpesa-settings-form > .card.mb-4 .card-header { padding: 12px 16px; }
+        .mpesa-settings-form > .card.mb-4 .card-body { padding: 16px !important; }
+
+        #banksSection > .card-header { gap: 12px; flex-wrap: wrap; }
+        #banksSection .bank-actions > div {
+            display: flex !important;
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        #banksSection .bank-actions form { display: inline-flex !important; }
+
+        @media (max-width: 768px) {
+            .mpesa-settings-form { grid-template-columns: 1fr; gap: 12px; }
+            .mpesa-settings-form > .card.mb-4:has(#sandboxCard),
+            .mpesa-settings-form > .card.mb-4:has(.alert-info),
+            .mpesa-settings-form > .card.mb-4:last-of-type { grid-column: 1; }
+            #banksSection > .card-header { align-items: flex-start !important; }
+            #banksSection .banks-table .bank-actions { min-width: 170px; }
+        }
+
         #currentSmsSettings .sms-settings-table,
         #currentSmtpSettings .smtp-settings-table,
         #currentMpesaSettings .mpesa-settings-table {
@@ -1588,6 +1648,276 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             .pdf-table tbody tr:hover {
                 background: #e8e8e8 !important;
             }
+        }
+    </style>
+    <style id="gsc-admin-settings-theme">
+        :root {
+            --gsc-blue: #1a73e8;
+            --gsc-blue-hover: #1765cc;
+            --gsc-text: #202124;
+            --gsc-muted: #5f6368;
+            --gsc-line: #dadce0;
+            --gsc-panel: #fff;
+        }
+
+        body.dashboard-page {
+            background: #f8fafd !important;
+            color: var(--gsc-text) !important;
+            font-family: Roboto, "Google Sans", Arial, sans-serif !important;
+        }
+
+        .main-content {
+            padding: 24px 32px 48px !important;
+        }
+
+        .page-title {
+            margin: 0 0 22px !important;
+            font-size: 24px !important;
+            font-weight: 400 !important;
+            color: var(--gsc-text) !important;
+        }
+
+        .settings-container,
+        .settings-grid {
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) !important;
+            gap: 16px !important;
+        }
+
+        .main-content .card {
+            background: var(--gsc-panel) !important;
+            border: 1px solid var(--gsc-line) !important;
+            border-radius: 12px !important;
+            box-shadow: 0 1px 2px rgba(60, 64, 67, .08) !important;
+            overflow: hidden;
+        }
+
+        .main-content .card-header {
+            min-height: 56px;
+            justify-content: flex-start !important;
+            gap: 8px;
+            padding: 14px 20px !important;
+            background: #fff !important;
+            border-bottom: 1px solid #e8eaed !important;
+            text-align: left !important;
+            color: var(--gsc-text) !important;
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .main-content .card-header h2,
+        .main-content .card-header h3,
+        .main-content .card-header h4,
+        .main-content .card-header h5,
+        .main-content .card-header h6 {
+            margin: 0 !important;
+            color: var(--gsc-text) !important;
+            text-align: left !important;
+            font-size: 16px !important;
+            font-weight: 500 !important;
+        }
+
+        .main-content .card-header > .material-symbols-outlined {
+            color: var(--gsc-muted);
+        }
+
+        .main-content .card-body {
+            padding: 20px !important;
+        }
+
+        .main-content label,
+        .main-content .form-label {
+            color: #3c4043 !important;
+            font-weight: 500;
+        }
+
+        .main-content .form-control,
+        .main-content .form-select,
+        .main-content input[type="text"],
+        .main-content input[type="email"],
+        .main-content input[type="number"],
+        .main-content input[type="password"],
+        .main-content textarea,
+        .main-content select {
+            min-height: 40px;
+            padding: 9px 12px !important;
+            border: 1px solid var(--gsc-line) !important;
+            border-radius: 8px !important;
+            background-color: #fff !important;
+            color: var(--gsc-text) !important;
+            box-shadow: none !important;
+            font-size: 14px;
+        }
+
+        .main-content textarea { min-height: 96px; }
+
+        .main-content .form-control:focus,
+        .main-content .form-select:focus,
+        .main-content input:focus,
+        .main-content textarea:focus,
+        .main-content select:focus {
+            border-color: var(--gsc-blue) !important;
+            box-shadow: 0 0 0 2px rgba(26, 115, 232, .14) !important;
+            outline: 0;
+        }
+
+        .main-content .btn,
+        .main-content button[type="submit"],
+        .main-content button[type="button"],
+        .main-content a.btn {
+            display: inline-flex !important;
+            width: auto !important;
+            min-height: 38px;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 18px !important;
+            border: 1px solid transparent !important;
+            border-radius: 20px !important;
+            box-shadow: none !important;
+            font-size: 14px !important;
+            font-weight: 500 !important;
+            line-height: 1.3;
+            text-decoration: none;
+            transition: background-color .16s ease, box-shadow .16s ease;
+        }
+
+        .main-content .btn-primary,
+        .main-content button[type="submit"]:not(.btn),
+        .main-content .btn-success {
+            background: var(--gsc-blue) !important;
+            border-color: var(--gsc-blue) !important;
+            color: #fff !important;
+        }
+
+        .main-content .btn-primary:hover,
+        .main-content button[type="submit"]:not(.btn):hover,
+        .main-content .btn-success:hover {
+            background: var(--gsc-blue-hover) !important;
+            border-color: var(--gsc-blue-hover) !important;
+            box-shadow: 0 1px 3px rgba(60, 64, 67, .25) !important;
+        }
+
+        .main-content .btn-secondary,
+        .main-content .btn-outline-secondary {
+            background: #fff !important;
+            border-color: var(--gsc-line) !important;
+            color: #3c4043 !important;
+        }
+
+        .main-content .btn-secondary:hover,
+        .main-content .btn-outline-secondary:hover {
+            background: #f1f3f4 !important;
+        }
+
+        .main-content .btn-outline-primary {
+            background: #fff !important;
+            border-color: var(--gsc-line) !important;
+            color: var(--gsc-blue) !important;
+        }
+
+        .main-content .btn-outline-primary:hover {
+            background: #f6fafe !important;
+            border-color: #aecbfa !important;
+        }
+
+        .main-content .btn-danger,
+        .main-content .btn-outline-danger {
+            background: #fff !important;
+            border-color: #dadce0 !important;
+            color: #b3261e !important;
+        }
+
+        .main-content .btn-danger:hover,
+        .main-content .btn-outline-danger:hover {
+            background: #fce8e6 !important;
+        }
+
+        .main-content .btn-link {
+            border: 0 !important;
+            background: transparent !important;
+            color: var(--gsc-blue) !important;
+        }
+
+        .main-content .btn-sm {
+            min-height: 32px;
+            padding: 5px 12px !important;
+            border-radius: 16px !important;
+            font-size: 13px !important;
+        }
+
+        .main-content .form-check-label { color: #3c4043 !important; }
+        .main-content .form-check-input[type="checkbox"] {
+            width: 18px !important;
+            height: 18px !important;
+            min-height: 18px !important;
+            padding: 0 !important;
+            border: 1px solid #5f6368 !important;
+            border-radius: 3px !important;
+            background: #fff !important;
+            box-shadow: none !important;
+        }
+
+        .main-content .form-switch .form-check-input[type="checkbox"] {
+            width: 34px !important;
+            height: 20px !important;
+            border-radius: 12px !important;
+            background-color: #bdc1c6 !important;
+        }
+
+        .main-content .form-switch .form-check-input[type="checkbox"]:checked {
+            border-color: var(--gsc-blue) !important;
+            background-color: var(--gsc-blue) !important;
+        }
+
+        .main-content table:not(.pdf-table) {
+            color: var(--gsc-text);
+            border-color: #e8eaed;
+        }
+
+        .main-content .pdf-table {
+            width: 100%;
+            border: 1px solid var(--gsc-line) !important;
+            border-collapse: separate !important;
+            border-spacing: 0;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff !important;
+            font-family: Roboto, Arial, sans-serif !important;
+        }
+
+        .main-content .pdf-table thead,
+        .main-content .pdf-table th {
+            background: #f8fafd !important;
+            border-color: #e8eaed !important;
+        }
+
+        .main-content .pdf-table th {
+            color: #5f6368 !important;
+            font-size: 12px !important;
+            font-weight: 500 !important;
+        }
+
+        .main-content .pdf-table td {
+            color: #3c4043 !important;
+            font-size: 13px !important;
+            border-color: #e8eaed !important;
+            font-family: Roboto, Arial, sans-serif !important;
+        }
+
+        .main-content .pdf-table tbody tr:nth-child(even) { background: #fff !important; }
+        .main-content .pdf-table tbody tr:hover { background: #f8fafd !important; }
+        .main-content .alert { border-radius: 8px; }
+
+        @media (max-width: 768px) {
+            .main-content { padding: 16px !important; }
+            .main-content .btn,
+            .main-content button[type="submit"],
+            .main-content button[type="button"] {
+                width: auto !important;
+                display: inline-flex !important;
+            }
+            .main-content .card-body { padding: 16px !important; }
         }
     </style>
 </head>
@@ -2279,7 +2609,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                     <span class="material-symbols-outlined me-2">phonelink</span> M-Pesa Configuration
                 </div>
                 <div class="card-body" style="background: var(--bg-color); padding: 20px;">
-                    <form method="POST">
+                    <form method="POST" class="mpesa-settings-form">
                         <input type="hidden" name="action" value="update_mpesa_settings">
                         <input type="hidden" name="csrf_token" value="<?php echo $csrf_token; ?>">
 
@@ -3040,9 +3370,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 .then(response => response.json())
                 .then(data => {
                     mobitechBalance.textContent = data.success ? data.balance + ' SMS' : 'Error: ' + (data.error || 'Unknown');
+                    if (!data.success) {
+                        console.error('Mobitech balance check failed:', data);
+                    }
                 })
                 .catch(error => {
                     mobitechBalance.textContent = 'Error';
+                    console.error('Mobitech balance request failed:', error);
                 });
                 
                 // Check Text SMS balance

@@ -7,6 +7,29 @@ header('Content-Type: application/json');
 // Get current school ID
 $school_id = get_current_school_id();
 
+function getStudentEnrollmentYearId($pdo, $school_id) {
+    $stmt = $pdo->prepare(
+        "SELECT year FROM terms
+         WHERE school_id = ? AND status = 'active'
+         ORDER BY start_date DESC
+         LIMIT 1"
+    );
+    $stmt->execute([$school_id]);
+    $year = $stmt->fetchColumn();
+    $year = $year ? (int)$year : (int)date('Y');
+
+    $stmt = $pdo->prepare(
+        "INSERT INTO academic_years (school_id, year, is_active)
+         VALUES (?, ?, 0)
+         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)"
+    );
+    $stmt->execute([$school_id, $year]);
+
+    $stmt = $pdo->prepare("SELECT id FROM academic_years WHERE school_id = ? AND year = ?");
+    $stmt->execute([$school_id, $year]);
+    return (int)$stmt->fetchColumn();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // Check auth without strict token verification for debugging
     if (session_status() === PHP_SESSION_NONE) {
@@ -22,18 +45,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     // Get filter parameters
     $class_id = $_GET['class_id'] ?? null;
     $stream_id = $_GET['stream_id'] ?? null;
+    $requestedEnrollmentYear = filter_var($_GET['enrollment_year'] ?? null, FILTER_VALIDATE_INT);
     
     // Get all students for the school
     try {
-        $query = "SELECT s.*, c.class_name, st.stream_name, 
+        $yearsStmt = $pdo->prepare("SELECT DISTINCT ay.year
+                                    FROM academic_years ay
+                                    JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+                                    WHERE ay.school_id = ?
+                                    ORDER BY ay.year DESC");
+        $yearsStmt->execute([$school_id]);
+        $enrollmentYearOptions = array_map('intval', $yearsStmt->fetchAll(PDO::FETCH_COLUMN));
+        $selectedEnrollmentYear = ($requestedEnrollmentYear !== false && in_array((int)$requestedEnrollmentYear, $enrollmentYearOptions, true))
+            ? (int)$requestedEnrollmentYear
+            : null;
+        $enrollmentYearClause = $selectedEnrollmentYear !== null
+            ? 'AND ay.year = ?'
+            : "AND se.status = 'active'";
+        $enrollmentJoinType = $selectedEnrollmentYear !== null ? 'INNER JOIN' : 'LEFT JOIN';
+
+        $query = "SELECT s.*, current_enrollment.class_id AS current_enrollment_class_id,
+                  current_enrollment.stream_id AS current_enrollment_stream_id,
+                  current_enrollment.status AS enrollment_status,
+                  current_ay.year AS enrollment_year,
+                  c.class_name, st.stream_name,
                   CONCAT(p.first_name, ' ', p.last_name) as parent_name
                   FROM students s
-                  LEFT JOIN classes c ON s.class_id = c.id
-                  LEFT JOIN streams st ON s.stream_id = st.id
+                  $enrollmentJoinType student_enrollments current_enrollment
+                    ON current_enrollment.id = (
+                        SELECT se.id
+                        FROM student_enrollments se
+                        JOIN academic_years ay ON ay.id = se.academic_year_id AND ay.school_id = se.school_id
+                        WHERE se.school_id = s.school_id
+                          AND se.student_id = s.id
+                          $enrollmentYearClause
+                        ORDER BY ay.year DESC, se.id DESC
+                        LIMIT 1
+                    )
+                  LEFT JOIN academic_years current_ay ON current_ay.id = current_enrollment.academic_year_id
+                  LEFT JOIN classes c ON c.id = COALESCE(current_enrollment.class_id, s.class_id)
+                  LEFT JOIN streams st ON st.id = COALESCE(current_enrollment.stream_id, s.stream_id)
                   LEFT JOIN student_parents sp ON s.id = sp.student_id AND sp.is_primary = 1
                   LEFT JOIN parents p ON sp.parent_id = p.id
                   WHERE s.school_id = ?";
-        $params = [$school_id];
+        $params = [];
+        if ($selectedEnrollmentYear !== null) {
+            $params[] = $selectedEnrollmentYear;
+        }
+        $params[] = $school_id;
         
         if ($class_id) {
             $query .= " AND s.class_id = ?";
@@ -51,58 +110,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $stmt->execute($params);
         $students = $stmt->fetchAll();
         
-        // Calculate fee balance for each student by fee type
+        // Show cumulative balances through the selected enrollment year.
+        $feeBalanceStmt = $pdo->prepare("SELECT
+                COALESCE(SUM(COALESCE(fs.total_fees, 0)), 0) AS total_fees,
+                COALESCE(SUM(COALESCE(fp.total_paid, 0)), 0) AS total_paid
+            FROM student_enrollments se
+            JOIN academic_years ay ON ay.id = se.academic_year_id AND ay.school_id = se.school_id
+            LEFT JOIN (
+                SELECT school_id, class_id, year, SUM(amount) AS total_fees
+                FROM fee_structure
+                GROUP BY school_id, class_id, year
+            ) fs ON fs.school_id = se.school_id AND fs.class_id = se.class_id AND fs.year = ay.year
+            LEFT JOIN (
+                SELECT student_id, year, SUM(amount) AS total_paid
+                FROM fee_payments
+                WHERE status = 'completed'
+                GROUP BY student_id, year
+            ) fp ON fp.student_id = se.student_id AND fp.year = ay.year
+            WHERE se.school_id = ? AND se.student_id = ? AND ay.year <= ?");
+
         foreach ($students as &$student) {
-            $student_id = $student['id'];
-            $class_id = $student['class_id'];
-            
-            // Get current year (calculate across all terms)
-            $current_year = date('Y');
-            
-            // Initialize fee balances by type
-            $student['fee_balances'] = [];
-            
-            if ($class_id) {
-                // Get fee structures with matched payments grouped by fee type
-                // This query aggregates across all terms in the current year for each fee type
-                $stmt = $pdo->prepare("SELECT fs.fee_type, fs.amount as fee_amount,
-                                       COALESCE(SUM(fp.amount), 0) as paid_amount
-                                       FROM fee_structure fs
-                                       LEFT JOIN fee_payments fp ON fs.term = fp.term AND fs.year = fp.year AND fp.status = 'completed'
-                                           AND (fp.fee_type = fs.fee_type OR (fp.fee_type IS NULL AND fs.fee_type = 'Tuition'))
-                                           AND fp.student_id = ?
-                                       WHERE fs.school_id = ? AND fs.class_id = ? AND fs.year = ?
-                                       GROUP BY fs.fee_type, fs.amount");
-                $stmt->execute([$student_id, $school_id, $class_id, $current_year]);
-                $fee_rows = $stmt->fetchAll();
-                
-                // Group by fee type and calculate totals
-                $fee_type_totals = [];
-                foreach ($fee_rows as $row) {
-                    $fee_type = $row['fee_type'];
-                    if (!isset($fee_type_totals[$fee_type])) {
-                        $fee_type_totals[$fee_type] = [
-                            'total_fees' => 0,
-                            'total_paid' => 0,
-                            'balance' => 0
-                        ];
-                    }
-                    $fee_type_totals[$fee_type]['total_fees'] += $row['fee_amount'];
-                    $fee_type_totals[$fee_type]['total_paid'] += $row['paid_amount'];
-                }
-                
-                // Calculate balance for each fee type
-                foreach ($fee_type_totals as $fee_type => $totals) {
-                    $fee_type_totals[$fee_type]['balance'] = $totals['total_fees'] - $totals['total_paid'];
-                    $student['fee_balances'][$fee_type] = $fee_type_totals[$fee_type];
-                }
-                
-                // Set tuition balance as the main fee_balance for backward compatibility
-                $tuition_balance = $fee_type_totals['Tuition']['balance'] ?? 0;
-                $student['fee_balance'] = $tuition_balance;
-                $student['total_fees'] = $fee_type_totals['Tuition']['total_fees'] ?? 0;
-                $student['total_paid'] = $fee_type_totals['Tuition']['total_paid'] ?? 0;
+            if ($student['current_enrollment_class_id'] !== null) {
+                $student['class_id'] = (int)$student['current_enrollment_class_id'];
+                $student['stream_id'] = $student['current_enrollment_stream_id'] !== null
+                    ? (int)$student['current_enrollment_stream_id']
+                    : null;
+                $student['status'] = $student['enrollment_status'] ?: $student['status'];
             }
+            $student_id = $student['id'];
+            $current_year = (int)($student['enrollment_year'] ?? date('Y'));
+            $student['enrollment_year_options'] = $enrollmentYearOptions;
+            $feeBalanceStmt->execute([$school_id, $student_id, $current_year]);
+            $balanceTotals = $feeBalanceStmt->fetch() ?: ['total_fees' => 0, 'total_paid' => 0];
+            $student['total_fees'] = (float)$balanceTotals['total_fees'];
+            $student['total_paid'] = (float)$balanceTotals['total_paid'];
+            $student['fee_balance'] = $student['total_fees'] - $student['total_paid'];
+            $student['fee_balances'] = [
+                'Cumulative' => [
+                    'total_fees' => $student['total_fees'],
+                    'total_paid' => $student['total_paid'],
+                    'balance' => $student['fee_balance']
+                ]
+            ];
         }
         
         success_response($students, 'Students retrieved successfully');
@@ -148,16 +197,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (!in_array($gender, ['Male', 'Female'])) {
         error_response('Invalid gender');
     }
+
+    if ($stream_id !== null && $class_id === null) {
+        error_response('Select a class before choosing a stream');
+    }
+
+    try {
+        if ($class_id !== null) {
+            $stmt = $pdo->prepare("SELECT id FROM classes WHERE id = ? AND school_id = ? AND is_active = 1");
+            $stmt->execute([$class_id, $school_id]);
+            if (!$stmt->fetchColumn()) {
+                error_response('Selected class is not available for this school');
+            }
+        }
+        if ($stream_id !== null) {
+            $stmt = $pdo->prepare("SELECT id FROM streams WHERE id = ? AND class_id = ?");
+            $stmt->execute([$stream_id, $class_id]);
+            if (!$stmt->fetchColumn()) {
+                error_response('Selected stream does not belong to the selected class');
+            }
+        }
+    } catch (PDOException $e) {
+        error_log("Student class validation failed: " . $e->getMessage());
+        error_response('Could not validate the selected class and stream', 500);
+    }
     
     // Generate admission number
     $year = date('Y', strtotime($admission_date));
     $admission_number = generate_admission_number($school_id, $year);
     
     try {
+        $pdo->beginTransaction();
+        $academic_year_id = getStudentEnrollmentYearId($pdo, $school_id);
         $stmt = $pdo->prepare("INSERT INTO students (school_id, admission_number, first_name, last_name, gender, date_of_birth, class_id, stream_id, admission_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$school_id, $admission_number, $first_name, $last_name, $gender, $date_of_birth, $class_id, $stream_id, $admission_date]);
         
         $student_id = $pdo->lastInsertId();
+        $stmt = $pdo->prepare(
+            "INSERT INTO student_enrollments
+                (school_id, student_id, academic_year_id, class_id, stream_id, status)
+             VALUES (?, ?, ?, ?, ?, 'active')"
+        );
+        $stmt->execute([$school_id, $student_id, $academic_year_id, $class_id, $stream_id]);
+        $pdo->commit();
         
         log_security_event('STUDENT_ADDED', "Student added: $admission_number (School ID: $school_id)");
         
@@ -167,6 +249,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         ], 'Student added successfully');
         
     } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log("Failed to add student: " . $e->getMessage());
         error_response('Failed to add student', 500);
     }
@@ -182,11 +267,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     
     $student_id = (int)$input['student_id'];
     
-    // Verify student belongs to this school
+    // Verify student belongs to this school and read the current class placement.
     try {
-        $stmt = $pdo->prepare("SELECT id FROM students WHERE id = ? AND school_id = ?");
+        $stmt = $pdo->prepare("SELECT id, class_id, stream_id, status FROM students WHERE id = ? AND school_id = ?");
         $stmt->execute([$student_id, $school_id]);
-        if (!$stmt->fetch()) {
+        $existing_student = $stmt->fetch();
+        if (!$existing_student) {
             error_response('Student not found', 404);
         }
     } catch (PDOException $e) {
@@ -237,19 +323,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (empty($update_fields)) {
         error_response('No fields to update');
     }
-    
-    $params[] = $student_id;
+
+    $placement_changed = isset($input['class_id'])
+        || isset($input['stream_id'])
+        || isset($input['status']);
+    $next_class_id = isset($input['class_id'])
+        ? (!empty($input['class_id']) ? (int)$input['class_id'] : null)
+        : ($existing_student['class_id'] === null ? null : (int)$existing_student['class_id']);
+    $next_stream_id = isset($input['stream_id'])
+        ? (!empty($input['stream_id']) ? (int)$input['stream_id'] : null)
+        : ($existing_student['stream_id'] === null ? null : (int)$existing_student['stream_id']);
+    $next_status = isset($input['status'])
+        ? sanitize_input($input['status'])
+        : $existing_student['status'];
+
+    if ($next_class_id === null && $next_stream_id !== null) {
+        error_response('A student cannot be assigned a stream without a class');
+    }
+
+    if ($next_class_id !== null) {
+        try {
+            $stmt = $pdo->prepare("SELECT id FROM classes WHERE id = ? AND school_id = ? AND is_active = 1");
+            $stmt->execute([$next_class_id, $school_id]);
+            if (!$stmt->fetchColumn()) {
+                error_response('Selected class is not available for this school');
+            }
+            if ($next_stream_id !== null) {
+                $stmt = $pdo->prepare("SELECT id FROM streams WHERE id = ? AND class_id = ?");
+                $stmt->execute([$next_stream_id, $next_class_id]);
+                if (!$stmt->fetchColumn()) {
+                    if (isset($input['stream_id'])) {
+                        error_response('Selected stream does not belong to the selected class');
+                    }
+                    $next_stream_id = null;
+                    $update_fields[] = "stream_id = ?";
+                    $params[] = null;
+                }
+            }
+        } catch (PDOException $e) {
+            error_log("Student placement validation failed: " . $e->getMessage());
+            error_response('Could not validate the selected class and stream', 500);
+        }
+    }
     
     try {
-        $query = "UPDATE students SET " . implode(', ', $update_fields) . " WHERE id = ?";
+        $pdo->beginTransaction();
+        $academic_year_id = $placement_changed ? getStudentEnrollmentYearId($pdo, $school_id) : null;
+        $params[] = $student_id;
+        $params[] = $school_id;
+        $query = "UPDATE students SET " . implode(', ', $update_fields) . " WHERE id = ? AND school_id = ?";
         $stmt = $pdo->prepare($query);
         $stmt->execute($params);
+
+        if ($placement_changed) {
+            $stmt = $pdo->prepare(
+                "INSERT INTO student_enrollments
+                    (school_id, student_id, academic_year_id, class_id, stream_id, status)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    class_id = VALUES(class_id),
+                    stream_id = VALUES(stream_id),
+                    status = VALUES(status)"
+            );
+            $stmt->execute([
+                $school_id,
+                $student_id,
+                $academic_year_id,
+                $next_class_id,
+                $next_stream_id,
+                $next_status
+            ]);
+        }
+        $pdo->commit();
         
         log_security_event('STUDENT_UPDATED', "Student updated: ID $student_id (School ID: $school_id)");
         
         success_response([], 'Student updated successfully');
         
     } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log("Failed to update student: " . $e->getMessage());
         error_response('Failed to update student', 500);
     }
