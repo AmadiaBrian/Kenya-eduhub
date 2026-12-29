@@ -1,32 +1,42 @@
 <?php
 // Fee Statement Generation API for Schools
+ob_start();
+error_reporting(0);
+ini_set('display_errors', '0');
+
+function sendSchoolFeeStatementJson(array $data, int $status = 200): void
+{
+    if (ob_get_length()) ob_clean();
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data);
+    exit;
+}
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 require_once __DIR__ . '/../../config.php';
 
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
 
 // Check if school is logged in
 if (!isset($_SESSION['school_id'])) {
-    echo json_encode(['success' => false, 'error' => 'Unauthorized']);
-    exit;
+    sendSchoolFeeStatementJson(['success' => false, 'error' => 'Unauthorized'], 401);
 }
 
 $school_id = $_SESSION['school_id'];
 
 // Only allow POST requests
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    echo json_encode(['success' => false, 'error' => 'Invalid request method']);
-    exit;
+    sendSchoolFeeStatementJson(['success' => false, 'error' => 'Invalid request method'], 405);
 }
 
 try {
     $student_id = $_POST['student_id'] ?? null;
     
     if (!$student_id) {
-        echo json_encode(['success' => false, 'error' => 'Student ID is required']);
-        exit;
+        sendSchoolFeeStatementJson(['success' => false, 'error' => 'Student ID is required'], 400);
     }
     
     // Verify student belongs to this school
@@ -40,8 +50,7 @@ try {
     $student = $stmt->fetch();
     
     if (!$student) {
-        echo json_encode(['success' => false, 'error' => 'Student not found']);
-        exit;
+        sendSchoolFeeStatementJson(['success' => false, 'error' => 'Student not found'], 404);
     }
     
     // Get class information
@@ -121,12 +130,28 @@ try {
     }
     
     $total_balance = $total_fees - $total_paid;
+
+    require_once __DIR__ . '/../../includes/fee_statement_data.php';
+    $statementData = buildFeeStatementYearBreakdowns($pdo, (int)$school_id, (int)$student_id, (int)($student['class_id'] ?? 0));
+    $current_year = $statementData['current_year'];
+    $year_breakdowns = $statementData['year_breakdowns'];
+    $term_data = $year_breakdowns[$current_year]['terms'] ?? [];
+    $terms = array_keys($term_data);
+    $payments = $statementData['current_payments'];
+    $total_fees = $statementData['total_fees'];
+    $total_paid = $statementData['total_paid'];
+    $total_balance = $statementData['total_balance'];
+    $student['class_id'] = $statementData['class_id'];
+    $stmt = $pdo->prepare("SELECT c.class_name FROM classes c WHERE c.id = ? AND c.school_id = ?");
+    $stmt->execute([$student['class_id'], $school_id]);
+    $class = $stmt->fetch();
+    $class_name = $class['class_name'] ?? 'Not Assigned';
     
     // Generate PDF fee statement
-    require_once __DIR__ . '/../../vendor/tecnickcom/tcpdf/tcpdf.php';
+    require_once __DIR__ . '/../../tools/fpdf/fpdf.php';
     
     // Create new PDF document
-    $pdf = new TCPDF(PDF_PAGE_ORIENTATION, PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false);
+    $pdf = new FPDF('P', 'mm', 'A4');
     
     // Set document information
     $pdf->SetCreator('Kenya EduHub');
@@ -135,8 +160,6 @@ try {
     
     // Set margins
     $pdf->SetMargins(15, 15, 15);
-    $pdf->SetHeaderMargin(5);
-    $pdf->SetFooterMargin(10);
     
     // Set auto page breaks
     $pdf->SetAutoPageBreak(TRUE, 15);
@@ -145,7 +168,7 @@ try {
     $pdf->AddPage();
     
     // Set font
-    $pdf->SetFont('helvetica', '', 10);
+    $pdf->SetFont('Arial', '', 10);
     
     // Professional Header Box
     $pdf->SetFillColor(240, 240, 240);
@@ -154,17 +177,17 @@ try {
     $pdf->Rect(15, 15, 180, 35, 'D');
     
     // School Header
-    $pdf->SetFont('helvetica', 'B', 18);
+    $pdf->SetFont('Arial', 'B', 18);
     $pdf->Cell(0, 8, $student['school_name'], 0, 1, 'C');
     
-    $pdf->SetFont('helvetica', '', 9);
+    $pdf->SetFont('Arial', '', 9);
     $pdf->Cell(0, 5, $student['school_address'], 0, 1, 'C');
     $pdf->Cell(0, 5, 'Phone: ' . $student['school_phone'] . ' | Email: ' . $student['school_email'], 0, 1, 'C');
     
     $pdf->Ln(8);
     
     // Statement Title with border
-    $pdf->SetFont('helvetica', 'B', 16);
+    $pdf->SetFont('Arial', 'B', 16);
     $pdf->SetFillColor(255, 102, 0);
     $pdf->SetTextColor(255, 255, 255);
     $pdf->Cell(0, 12, 'FEE STATEMENT', 0, 1, 'C', true);
@@ -178,19 +201,19 @@ try {
     $pdf->SetDrawColor(220, 220, 220);
     $pdf->Rect(15, 65, 180, 20, 'D');
     
-    $pdf->SetFont('helvetica', '', 10);
+    $pdf->SetFont('Arial', '', 10);
     $pdf->Cell(50, 7, 'Statement Date:', 0, 0, 'L');
-    $pdf->SetFont('helvetica', 'B', 11);
+    $pdf->SetFont('Arial', 'B', 11);
     $pdf->Cell(80, 7, date('d M Y'), 0, 0, 'L');
-    $pdf->SetFont('helvetica', '', 10);
+    $pdf->SetFont('Arial', '', 10);
     $pdf->Cell(30, 7, 'Academic Year:', 0, 0, 'R');
-    $pdf->SetFont('helvetica', 'B', 11);
+    $pdf->SetFont('Arial', 'B', 11);
     $pdf->Cell(20, 7, $current_year, 0, 1, 'R');
     
     $pdf->Ln(10);
     
     // Student Information Section
-    $pdf->SetFont('helvetica', 'B', 12);
+    $pdf->SetFont('Arial', 'B', 12);
     $pdf->SetTextColor(255, 102, 0);
     $pdf->Cell(0, 8, 'STUDENT INFORMATION', 0, 1, 'L');
     $pdf->SetTextColor(0, 0, 0);
@@ -199,32 +222,32 @@ try {
     $pdf->Line(15, $pdf->GetY(), 195, $pdf->GetY());
     $pdf->Ln(3);
     
-    $pdf->SetFont('helvetica', '', 10);
+    $pdf->SetFont('Arial', '', 10);
     $pdf->Cell(40, 7, 'Student Name:', 0, 0, 'L');
-    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->SetFont('Arial', 'B', 10);
     $pdf->Cell(140, 7, $student['first_name'] . ' ' . $student['last_name'], 0, 1, 'L');
     
-    $pdf->SetFont('helvetica', '', 10);
+    $pdf->SetFont('Arial', '', 10);
     $pdf->Cell(40, 7, 'Admission No:', 0, 0, 'L');
-    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->SetFont('Arial', 'B', 10);
     $pdf->Cell(140, 7, $student['admission_number'], 0, 1, 'L');
     
-    $pdf->SetFont('helvetica', '', 10);
+    $pdf->SetFont('Arial', '', 10);
     $pdf->Cell(40, 7, 'Class:', 0, 0, 'L');
-    $pdf->SetFont('helvetica', 'B', 10);
+    $pdf->SetFont('Arial', 'B', 10);
     $pdf->Cell(140, 7, $class_name, 0, 1, 'L');
     
     if ($parent) {
-        $pdf->SetFont('helvetica', '', 10);
+        $pdf->SetFont('Arial', '', 10);
         $pdf->Cell(40, 7, 'Parent Name:', 0, 0, 'L');
-        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->SetFont('Arial', 'B', 10);
         $pdf->Cell(140, 7, $parent['parent_name'], 0, 1, 'L');
     }
     
     $pdf->Ln(8);
     
     // Fee Summary Section
-    $pdf->SetFont('helvetica', 'B', 12);
+    $pdf->SetFont('Arial', 'B', 12);
     $pdf->SetTextColor(255, 102, 0);
     $pdf->Cell(0, 8, 'FEE SUMMARY', 0, 1, 'L');
     $pdf->SetTextColor(0, 0, 0);
@@ -233,38 +256,55 @@ try {
     $pdf->Line(15, $pdf->GetY(), 195, $pdf->GetY());
     $pdf->Ln(3);
     
-    // Summary table header
-    $pdf->SetFillColor(255, 102, 0);
-    $pdf->SetTextColor(255, 255, 255);
-    $pdf->SetFont('helvetica', 'B', 10);
-    $pdf->Cell(50, 8, 'Term', 1, 0, 'C', true);
-    $pdf->Cell(40, 8, 'Fees', 1, 0, 'C', true);
-    $pdf->Cell(40, 8, 'Paid', 1, 0, 'C', true);
-    $pdf->Cell(50, 8, 'Balance', 1, 1, 'C', true);
-    $pdf->SetTextColor(0, 0, 0);
-    
-    // Summary table data
-    $pdf->SetFont('helvetica', '', 9);
-    foreach ($terms as $term) {
-        $data = $term_data[$term];
-        $pdf->Cell(50, 7, $term, 1, 0, 'C');
-        $pdf->Cell(40, 7, 'KES ' . number_format($data['fees'], 2), 1, 0, 'R');
-        $pdf->Cell(40, 7, 'KES ' . number_format($data['paid'], 2), 1, 0, 'R');
-        $pdf->Cell(50, 7, 'KES ' . number_format($data['balance'], 2), 1, 1, 'R');
+    ksort($year_breakdowns);
+    foreach ($year_breakdowns as $statementYear => $yearBreakdown) {
+        $pdf->SetFont('Arial', 'B', 10);
+        $pdf->SetTextColor(255, 107, 53);
+        $pdf->Cell(0, 7, 'ACADEMIC YEAR ' . $statementYear, 0, 1, 'L');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFillColor(232, 236, 239);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(50, 8, 'Term', 1, 0, 'C', true);
+        $pdf->Cell(40, 8, 'Fees', 1, 0, 'C', true);
+        $pdf->Cell(40, 8, 'Paid', 1, 0, 'C', true);
+        $pdf->Cell(50, 8, 'Balance', 1, 1, 'C', true);
+        $pdf->SetFont('Arial', '', 9);
+        $termRowIndex = 0;
+        foreach ($yearBreakdown['terms'] as $termName => $termData) {
+            $fill = ($termRowIndex % 2 === 1);
+            $pdf->SetFillColor($fill ? 250 : 255, $fill ? 250 : 255, $fill ? 250 : 255);
+            $pdf->Cell(50, 7, (string)$termName, 1, 0, 'C', true);
+            $pdf->Cell(40, 7, 'KES ' . number_format($termData['fees'], 2), 1, 0, 'R', true);
+            $pdf->Cell(40, 7, 'KES ' . number_format($termData['paid'], 2), 1, 0, 'R', true);
+            $pdf->SetTextColor($termData['balance'] > 0 ? 197 : 19, $termData['balance'] > 0 ? 34 : 115, $termData['balance'] > 0 ? 31 : 51);
+            $pdf->Cell(50, 7, 'KES ' . number_format($termData['balance'], 2), 1, 1, 'R', true);
+            $pdf->SetTextColor(0, 0, 0);
+            $termRowIndex++;
+        }
+        $pdf->SetFillColor(240, 244, 249);
+        $pdf->SetDrawColor(255, 107, 53);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(50, 7, 'YEAR TOTAL', 1, 0, 'C', true);
+        $pdf->Cell(40, 7, 'KES ' . number_format($yearBreakdown['fees'], 2), 1, 0, 'R', true);
+        $pdf->Cell(40, 7, 'KES ' . number_format($yearBreakdown['paid'], 2), 1, 0, 'R', true);
+        $pdf->SetTextColor($yearBreakdown['balance'] > 0 ? 197 : 19, $yearBreakdown['balance'] > 0 ? 34 : 115, $yearBreakdown['balance'] > 0 ? 31 : 51);
+        $pdf->Cell(50, 7, 'KES ' . number_format($yearBreakdown['balance'], 2), 1, 1, 'R', true);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->Ln(3);
     }
-    
-    // Total row
-    $pdf->SetFillColor(240, 240, 240);
-    $pdf->SetFont('helvetica', 'B', 10);
-    $pdf->Cell(50, 8, 'TOTAL', 1, 0, 'C', true);
+    $pdf->SetFillColor(240, 244, 249);
+    $pdf->SetFont('Arial', 'B', 9);
+    $pdf->Cell(50, 8, 'CUMULATIVE TOTAL', 1, 0, 'C', true);
     $pdf->Cell(40, 8, 'KES ' . number_format($total_fees, 2), 1, 0, 'R', true);
     $pdf->Cell(40, 8, 'KES ' . number_format($total_paid, 2), 1, 0, 'R', true);
+    $pdf->SetTextColor($total_balance > 0 ? 197 : 19, $total_balance > 0 ? 34 : 115, $total_balance > 0 ? 31 : 51);
     $pdf->Cell(50, 8, 'KES ' . number_format($total_balance, 2), 1, 1, 'R', true);
+    $pdf->SetTextColor(0, 0, 0);
     
     $pdf->Ln(8);
     
     // Payment History Section
-    $pdf->SetFont('helvetica', 'B', 12);
+    $pdf->SetFont('Arial', 'B', 12);
     $pdf->SetTextColor(255, 102, 0);
     $pdf->Cell(0, 8, 'PAYMENT HISTORY', 0, 1, 'L');
     $pdf->SetTextColor(0, 0, 0);
@@ -274,13 +314,13 @@ try {
     $pdf->Ln(3);
     
     if (empty($payments)) {
-        $pdf->SetFont('helvetica', '', 10);
+        $pdf->SetFont('Arial', '', 10);
         $pdf->Cell(0, 7, 'No payments recorded for this academic year.', 0, 1, 'C');
     } else {
         // Payment history table header
         $pdf->SetFillColor(255, 102, 0);
         $pdf->SetTextColor(255, 255, 255);
-        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->SetFont('Arial', 'B', 9);
         $pdf->Cell(30, 8, 'Date', 1, 0, 'C', true);
         $pdf->Cell(40, 8, 'Term', 1, 0, 'C', true);
         $pdf->Cell(35, 8, 'Fee Type', 1, 0, 'C', true);
@@ -289,7 +329,7 @@ try {
         $pdf->SetTextColor(0, 0, 0);
         
         // Payment history data
-        $pdf->SetFont('helvetica', '', 8);
+        $pdf->SetFont('Arial', '', 8);
         foreach ($payments as $payment) {
             $pdf->Cell(30, 7, date('d M Y', strtotime($payment['payment_date'])), 1, 0, 'C');
             $pdf->Cell(40, 7, $payment['term'], 1, 0, 'C');
@@ -306,7 +346,7 @@ try {
     $pdf->Line(15, $pdf->GetY(), 195, $pdf->GetY());
     $pdf->Ln(8);
     
-    $pdf->SetFont('helvetica', 'I', 8);
+    $pdf->SetFont('Arial', 'I', 8);
     $pdf->Cell(0, 5, 'This is an official fee statement generated by Kenya EduHub School Management System', 0, 1, 'C');
     $pdf->Cell(0, 5, 'Generated on: ' . date('d M Y H:i:s'), 0, 1, 'C');
     $pdf->Cell(0, 5, 'For inquiries, please contact the school administration', 0, 1, 'C');
@@ -321,7 +361,7 @@ try {
         mkdir(__DIR__ . '/../receipts', 0777, true);
     }
     
-    $pdf->Output($statement_path, 'F');
+    $pdf->Output('F', $statement_path);
     
     echo json_encode([
         'success' => true,
@@ -329,7 +369,7 @@ try {
         'statement_filename' => $statement_filename
     ]);
     
-} catch (Exception $e) {
+} catch (Throwable $e) {
     error_log("Fee statement generation error: " . $e->getMessage());
-    echo json_encode(['success' => false, 'error' => 'Failed to generate fee statement']);
+    sendSchoolFeeStatementJson(['success' => false, 'error' => 'Failed to generate fee statement. Check the server error log for details.'], 500);
 }

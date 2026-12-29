@@ -19,16 +19,28 @@ $school_name = $_SESSION['school_name'] ?? 'School';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#FF6B35">
     <title>Employees - <?php echo htmlspecialchars($school_name, ENT_QUOTES, 'UTF-8'); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/notifications.css">
     <style>
+        :root { --form-field-bg: #F0F4F9; }
         body { background: #F0F4F9; color: #202124; font-family: Arial, sans-serif; font-size: 14px; }
         .card { border: 1px solid #e8eaed; border-radius: 12px; margin-bottom: 20px; padding: 20px; }
+        .main-content .employee-table-card { background: transparent !important; border: 1px solid #e1e7ef !important; border-radius: 12px !important; box-shadow: none !important; padding: 20px !important; }
+        .form-control, .form-select { background-color: #F0F4F9; }
+        #mainContent .form-control, #mainContent .form-select,
+        #mainContent input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        #mainContent select, #mainContent textarea,
+        #employeeModal .form-control, #employeeModal .form-select {
+            background-color: #F0F4F9 !important;
+        }
         .table th, .table td { vertical-align: middle; }
         .employee-name { min-width: 190px; }
         .employee-links { min-width: 180px; }
         .sensitive-note { font-size: 12px; color: #5f6368; }
+        .employee-page-header { margin-bottom: 20px !important; }
+        .employee-page-header .btn { min-height: 42px; white-space: nowrap; }
         .modal-section-title { font-size: 15px; font-weight: 600; margin: 20px 0 12px; }
         .modal-section-title:first-child { margin-top: 0; }
         .profile-choice-panel { border: 1px solid #dadce0; border-radius: 10px; padding: 16px; background: #fff; }
@@ -54,6 +66,9 @@ $school_name = $_SESSION['school_name'] ?? 'School';
             overscroll-behavior: contain;
         }
         @media (max-width: 768px) {
+            main.main-content { margin-top: calc(var(--header-height, 64px) + 12px); padding: 20px 16px 24px; }
+            .employee-page-header { align-items: flex-start !important; gap: 14px !important; }
+            .employee-page-header .btn { align-self: flex-start; }
             .employee-actions { width: 100%; }
             .employee-actions .btn { flex: 1; }
         }
@@ -64,7 +79,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
     <?php $active_page = 'employees'; require_once 'includes/sidebar.php'; ?>
 
     <main class="main-content" id="mainContent">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="employee-page-header d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h1 class="page-title mb-1">School Employees</h1>
                 <p class="text-muted mb-0">Manage staff profiles, employment details, monthly salary responsibility, and bank information.</p>
@@ -77,7 +92,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
         </div>
         <div id="employeeFeedback" class="alert d-none" role="alert"></div>
 
-        <section class="card">
+        <section class="card employee-table-card">
             <div class="row g-3 align-items-center mb-3">
                 <div class="col-md-6">
                     <label class="form-label" for="employeeSearch">Search employees</label>

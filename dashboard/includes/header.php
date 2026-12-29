@@ -24,9 +24,6 @@ if (isset($pdo) && isset($user['id'])) {
         </div>
     </div>
     <div class="header-right dashboard-header-right">
-        <button class="dashboard-header-action dark-mode-toggle" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode" title="Toggle dark mode">
-            <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
-        </button>
         <a class="dashboard-header-action" href="settings" aria-label="Settings" title="Settings">
             <span class="material-symbols-outlined" aria-hidden="true">settings</span>
         </a>
@@ -52,6 +49,9 @@ if (isset($pdo) && isset($user['id'])) {
                 </div>
                 <a href="profile"><span class="material-symbols-outlined" aria-hidden="true">person</span>Profile</a>
                 <a href="settings"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</a>
+                <button class="dashboard-profile-theme dark-mode-toggle" type="button" onclick="toggleDarkMode()" aria-label="Toggle dark mode">
+                    <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>Dark mode
+                </button>
                 <a class="dashboard-profile-logout" href="../auth/logout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Log out</a>
             </nav>
         </details>
@@ -226,7 +226,8 @@ if (isset($pdo) && isset($user['id'])) {
     }
     .dashboard-profile-identity strong { font-size: 14px; font-weight: 600; }
     .dashboard-profile-identity span { overflow: hidden; color: #5f6368; font-size: 12px; text-overflow: ellipsis; }
-    .dashboard-profile-popover a {
+    .dashboard-profile-popover a,
+    .dashboard-profile-popover button {
         min-height: 40px;
         padding: 0 12px;
         display: flex;
@@ -236,10 +237,27 @@ if (isset($pdo) && isset($user['id'])) {
         color: #3c4043;
         font-size: 14px;
         text-decoration: none;
+        font-family: inherit;
+        text-align: left;
     }
-    .dashboard-profile-popover a:hover { background: #f1f3f4; }
-    .dashboard-profile-popover a .material-symbols-outlined { font-size: 20px; }
+    .dashboard-profile-popover button {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+    }
+    .dashboard-profile-popover a:hover,
+    .dashboard-profile-popover button:hover { background: #f1f3f4; }
+    .dashboard-profile-popover .material-symbols-outlined { font-size: 20px; }
     .dashboard-profile-popover .dashboard-profile-logout { color: #d93025; border-top: 1px solid #e8eaed; margin-top: 5px; padding-top: 5px; }
+    .dark-mode .dashboard-profile-popover { background: #2a2a2a; color: #e8eaed; border-color: #3a3a3a; }
+    .dark-mode .dashboard-profile-identity { border-color: #3a3a3a; }
+    .dark-mode .dashboard-profile-identity span,
+    .dark-mode .dashboard-profile-popover a,
+    .dark-mode .dashboard-profile-popover button { color: #e8eaed; }
+    .dark-mode .dashboard-profile-popover a:hover,
+    .dark-mode .dashboard-profile-popover button:hover { background: #3a3a3a; }
+    .dark-mode .dashboard-profile-popover .dashboard-profile-logout { color: #f28b82; border-color: #3a3a3a; }
 
     .dark-mode .dashboard-header-action,
     .dark-mode .dashboard-header .menu-btn { color: #c4c7c5; }

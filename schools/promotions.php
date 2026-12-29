@@ -19,17 +19,24 @@ $school_name = $_SESSION['school_name'] ?? 'School';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#FF6B35">
     <title>Student Promotions - <?php echo htmlspecialchars($school_name, ENT_QUOTES, 'UTF-8'); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/notifications.css">
     <style>
+        :root { --form-field-bg: #F0F4F9; }
         body { background: #F0F4F9; color: #202124; font-family: Arial, sans-serif; font-size: 14px; }
-        .card { border: 1px solid #e8eaed; border-radius: 12px; margin-bottom: 20px; padding: 20px; }
+        main.main-content { margin-top: calc(var(--header-height, 64px) + 12px); }
+        .main-content .card.promotion-card { background: transparent !important; border: 1px solid #e1e7ef !important; border-radius: 12px !important; box-shadow: none !important; margin-bottom: 20px; padding: 20px !important; }
+        #mainContent .form-control, #mainContent .form-select,
+        #mainContent input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        #mainContent select, #mainContent textarea { background-color: #F0F4F9 !important; }
         .table td, .table th { vertical-align: middle; min-width: 115px; }
         .table .student-cell { min-width: 210px; }
         .table .action-cell { min-width: 190px; }
         #promotionFeedback ul { margin-bottom: 0; }
         @media (max-width: 768px) {
+            main.main-content { margin-top: calc(var(--header-height, 64px) + 12px); padding: 20px 16px 24px; }
             .promotion-actions { flex-direction: column; }
             .table td, .table th { min-width: 145px; }
         }
@@ -46,7 +53,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
             Review every outcome before publishing. Promotions do not apply exam-score rules automatically.
         </div>
         <div id="promotionFeedback" class="alert d-none" role="alert"></div>
-        <div class="card">
+        <div class="card promotion-card">
             <div class="row g-3 align-items-end">
                 <div class="col-md-4">
                     <label class="form-label" for="sourceYear">Source academic year</label>
@@ -66,7 +73,7 @@ $school_name = $_SESSION['school_name'] ?? 'School';
             </div>
         </div>
 
-        <div class="card">
+        <div class="card promotion-card">
             <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
                 <div>
                     <h2 class="h5 mb-1">Review decisions</h2>

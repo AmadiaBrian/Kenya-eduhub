@@ -973,7 +973,16 @@ try {
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    notificationSystem.success('Invoices Generated', `Generated ${data.success_count} invoices successfully. ${data.error_count} failed.`);
+                    const failures = (data.results || []).filter(item => !item.result?.success).map(item => {
+                        const student = [item.student_name, item.admission_number].filter(Boolean).join(' · ');
+                        return `${student || 'Student ' + item.student_id}: ${item.result?.message || 'Invoice failed'}`;
+                    });
+                    const summary = `Generated ${data.success_count} invoices successfully. ${data.error_count} failed.`;
+                    if (failures.length) {
+                        notificationSystem.error('Some Invoices Failed', `${summary} ${failures.join(' | ')}`);
+                    } else {
+                        notificationSystem.success('Invoices Generated', summary);
+                    }
                     setTimeout(() => location.reload(), 2000);
                 } else {
                     notificationSystem.error('Error', data.message);

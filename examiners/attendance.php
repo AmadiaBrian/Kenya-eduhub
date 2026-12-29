@@ -34,9 +34,43 @@ try {
 // Get selected filters
 $selected_class = $_GET['class_id'] ?? '';
 $selected_stream = $_GET['stream_id'] ?? '';
-$selected_date = $_GET['date'] ?? date('Y-m-d');
+$selected_date = $_GET['date'] ?? '';
 $date_from = $_GET['date_from'] ?? '';
 $date_to = $_GET['date_to'] ?? '';
+$selected_year = $_GET['year'] ?? '';
+$selected_term_value = trim((string) ($_GET['term'] ?? ''));
+$selected_term_year = '';
+$selected_term_name = '';
+if (preg_match('/^(\d{4})\|(.*)$/', $selected_term_value, $termParts)) {
+    $selected_term_year = $termParts[1];
+    $selected_term_name = $termParts[2];
+}
+$student_search = trim((string) ($_GET['student'] ?? ''));
+
+$attendance_years = [];
+$attendance_terms = [];
+try {
+    $stmt = $pdo->prepare("SELECT DISTINCT ay.year
+                           FROM academic_years ay
+                           WHERE ay.school_id = ?
+                             AND EXISTS (
+                                 SELECT 1 FROM student_enrollments se
+                                 WHERE se.school_id = ay.school_id
+                                   AND se.academic_year_id = ay.id
+                             )
+                           ORDER BY ay.year DESC");
+    $stmt->execute([$school_id]);
+    $attendance_years = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+} catch (PDOException $e) {
+    error_log('Failed to fetch attendance years: ' . $e->getMessage());
+}
+try {
+    $stmt = $pdo->prepare("SELECT year, term_name FROM terms WHERE school_id = ? ORDER BY year DESC, term_number");
+    $stmt->execute([$school_id]);
+    $attendance_terms = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    error_log('Failed to fetch attendance terms: ' . $e->getMessage());
+}
 
 // Fetch attendance statistics
 $totalRecords = 0;
@@ -64,22 +98,42 @@ try {
 // Fetch attendance records based on filters
 $attendance_records = [];
 try {
-    $query = "SELECT a.*, s.admission_number, s.first_name, s.last_name, c.class_name, st.stream_name
+    $query = "SELECT a.*, s.admission_number, s.first_name, s.last_name,
+                     c.class_name, st.stream_name, YEAR(a.date) AS attendance_year, t.term_name
               FROM attendance a
               JOIN students s ON a.student_id = s.id
-              LEFT JOIN classes c ON s.class_id = c.id
-              LEFT JOIN streams st ON s.stream_id = st.id
+              LEFT JOIN academic_years ay ON ay.school_id = s.school_id AND ay.year = YEAR(a.date)
+              LEFT JOIN student_enrollments se ON se.student_id = s.id AND se.school_id = s.school_id AND se.academic_year_id = ay.id
+              LEFT JOIN classes c ON c.id = COALESCE(se.class_id, s.class_id)
+              LEFT JOIN streams st ON st.id = COALESCE(se.stream_id, s.stream_id)
+              LEFT JOIN terms t ON t.school_id = s.school_id AND t.year = YEAR(a.date) AND a.date BETWEEN t.start_date AND t.end_date
               WHERE s.school_id = ?";
     $params = [$school_id];
     
     if ($selected_class) {
-        $query .= " AND s.class_id = ?";
+        $query .= " AND COALESCE(se.class_id, s.class_id) = ?";
         $params[] = $selected_class;
     }
     
     if ($selected_stream) {
-        $query .= " AND s.stream_id = ?";
+        $query .= " AND COALESCE(se.stream_id, s.stream_id) = ?";
         $params[] = $selected_stream;
+    }
+
+    if (ctype_digit((string) $selected_year)) {
+        $query .= " AND YEAR(a.date) = ?";
+        $params[] = (int) $selected_year;
+    }
+    if ($selected_term_year !== '' && $selected_term_name !== '') {
+        $query .= " AND t.year = ? AND t.term_name = ?";
+        $params[] = (int) $selected_term_year;
+        $params[] = $selected_term_name;
+    }
+    if ($student_search !== '') {
+        $query .= " AND (s.admission_number LIKE ? OR CONCAT_WS(' ', s.first_name, s.last_name) LIKE ?)";
+        $searchLike = '%' . $student_search . '%';
+        $params[] = $searchLike;
+        $params[] = $searchLike;
     }
     
     // Filter by date range if specified
@@ -144,7 +198,7 @@ try {
         :root {
             --primary-color: #1a73e8;
             --secondary-color: #5f6368;
-            --bg-color: #f8f9fa;
+            --bg-color: #F0F4F9;
             --card-bg: #ffffff;
             --sidebar-width: 256px;
             --header-height: 64px;
@@ -163,180 +217,8 @@ try {
             color: #202124;
         }
         
-        /* Header */
-        .header {
-            position: fixed !important;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: var(--header-height);
-            background: var(--bg-color);
-            display: flex;
-            align-items: center;
-            padding: 0 24px;
-            z-index: 1000;
-        }
-        
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-        
-        .menu-btn {
-            background: none;
-            border: none;
-            cursor: pointer;
-            padding: 12px;
-            border-radius: 50%;
-            color: #5f6368;
-            transition: background 0.2s;
-        }
-        
-        .menu-btn:hover {
-            background: #f1f3f4;
-        }
-        
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-size: 18px;
-            font-weight: 400;
-            color: #202124;
-        }
-        
-        .logo i {
-            color: var(--primary-color);
-        }
-        
-        .header-right {
-            margin-left: auto;
-            display: flex;
-            align-items: center;
-            gap: 16px;
-        }
-        
-        .school-avatar {
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            background: var(--primary-color);
-            color: white;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 500;
-            font-size: 14px;
-        }
-        
-        /* Sidebar */
-        .sidebar {
-            position: fixed;
-            top: var(--header-height);
-            left: 0;
-            width: var(--sidebar-width);
-            height: calc(100vh - var(--header-height));
-            background: var(--bg-color);
-            overflow-y: auto;
-            transition: transform 0.3s ease, margin-left 0.3s ease;
-            z-index: 999;
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-        }
-        
-        .sidebar::-webkit-scrollbar {
-            display: none;
-        }
-        
-        .sidebar.collapsed {
-            transform: translateX(-256px);
-        }
-        
-        .sidebar-section {
-            padding: 12px 0;
-        }
-        
-        .sidebar-title {
-            padding: 8px 24px;
-            font-size: 12px;
-            font-weight: 500;
-            color: #5f6368;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            cursor: pointer;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            user-select: none;
-        }
-        
-        .sidebar-title:hover {
-            background: #f1f3f4;
-        }
-        
-        .sidebar-title .chevron {
-            transition: transform 0.3s ease;
-        }
-        
-        .sidebar-title.collapsed .chevron {
-            transform: rotate(-90deg);
-        }
-        
-        .sidebar-links {
-            max-height: 1000px;
-            overflow: hidden;
-            transition: max-height 0.3s ease;
-        }
-        
-        .sidebar-links.collapsed {
-            max-height: 0;
-        }
-        
-        .nav-link {
-            display: flex;
-            align-items: center;
-            padding: 10px 24px;
-            color: #5f6368;
-            text-decoration: none;
-            transition: background 0.2s;
-            border: none;
-            background: none;
-            width: 100%;
-            text-align: left;
-            cursor: pointer;
-            font-size: 14px;
-        }
-        
-        .nav-link:hover {
-            background: #f1f3f4;
-        }
-        
-        .nav-link.active {
-            background: #e8f0fe;
-            color: var(--primary-color);
-        }
-        
-        .nav-link i {
-            margin-right: 12px;
-            font-size: 18px;
-            width: 24px;
-            text-align: center;
-            color: #FF6B35;
-        }
-        
         /* Main Content */
-        .main-content {
-            margin-left: var(--sidebar-width);
-            margin-top: var(--header-height);
-            padding: 24px;
-            padding-bottom: 80px;
-            transition: margin-left 0.3s ease;
-        }
-        
-        .main-content.expanded {
-            margin-left: 0;
-        }
+
         
         .page-title {
             font-size: 22px;
@@ -468,41 +350,10 @@ try {
         
         /* Responsive */
         @media (max-width: 768px) {
-            .sidebar {
-                transform: translateX(-256px);
-                box-shadow: 2px 0 8px rgba(0,0,0,0.15);
-                z-index: 9999;
-            }
 
-            .sidebar.show {
-                transform: translateX(0);
-            }
 
-            .main-content {
-                margin-left: 0 !important;
-                padding: 16px;
-                padding-bottom: 80px;
-            }
 
-            .main-content.expanded {
-                margin-left: 0 !important;
-            }
-
-            .header {
-                padding: 0 16px;
-            }
-
-            .menu-btn {
-                padding: 8px;
-            }
-
-            .school-avatar {
-                width: 28px;
-                height: 28px;
-                font-size: 12px;
-            }
-
-            /* Grid layouts to single column */
+/* Grid layouts to single column */
             [style*="grid-template-columns"] {
                 grid-template-columns: 1fr !important;
             }
@@ -524,94 +375,13 @@ try {
             }
         }
     </style>
+    <style>body { background: #F0F4F9 !important; }</style>
+    <link rel="stylesheet" href="includes/shell.css">
 </head>
-<body>
-    <!-- Header -->
-    <header class="header">
-        <div class="header-left">
-            <button class="menu-btn" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            <div class="logo">
-                <div style="width: 40px; height: 40px; background: #FFD700; border: 3px solid #FF6B35; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 8px;">
-                    <span style="font-weight: bold; font-size: 20px;">
-                        <span style="color: #FF6B35; font-size: 24px;">K</span><span style="color: #008000; font-size: 20px;">E</span>
-                    </span>
-                </div>
-                <span style="color: #FF6B35; font-weight: bold;">Kenya</span> <span style="color: #008000; font-weight: bold;">EduHub</span>
-            </div>
-        </div>
-        <div class="header-right">
-            <div class="school-avatar">
-                <?php echo strtoupper(substr($examiner_name, 0, 1)); ?>
-            </div>
-        </div>
-    </header>
-    
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <div class="sidebar-section">
-            <div class="sidebar-title" onclick="toggleSidebarSection(this)">
-                Main <i class="fas fa-chevron-down chevron"></i>
-            </div>
-            <div class="sidebar-links">
-                <a class="nav-link" href="dashboard">
-                    <i class="fas fa-home"></i> Dashboard
-                </a>
-            </div>
-        </div>
-        
-        <div class="sidebar-section">
-            <div class="sidebar-title" onclick="toggleSidebarSection(this)">
-                Examination <i class="fas fa-chevron-down chevron"></i>
-            </div>
-            <div class="sidebar-links">
-                <a class="nav-link" href="subjects">
-                    <i class="fas fa-book"></i> Subjects
-                </a>
-                <a class="nav-link" href="exam-types">
-                    <i class="fas fa-clipboard-list"></i> Exam Types
-                </a>
-                <a class="nav-link" href="performance">
-                    <i class="fas fa-chart-line"></i> Performance
-                </a>
-                <a class="nav-link" href="grading">
-                    <i class="fas fa-chart-bar"></i> Grading System
-                </a>
-                <a class="nav-link" href="results">
-                    <i class="fas fa-award"></i> Results
-                </a>
-            </div>
-        </div>
-        
-        <div class="sidebar-section">
-            <div class="sidebar-title" onclick="toggleSidebarSection(this)">
-                School <i class="fas fa-chevron-down chevron"></i>
-            </div>
-            <div class="sidebar-links">
-                <a class="nav-link" href="students">
-                    <i class="fas fa-user-graduate"></i> Students
-                </a>
-                <a class="nav-link" href="classes">
-                    <i class="fas fa-chalkboard"></i> Classes
-                </a>
-                <a class="nav-link" href="streams">
-                    <i class="fas fa-layer-group"></i> Streams
-                </a>
-                <a class="nav-link active" href="attendance">
-                    <i class="fas fa-calendar-check"></i> Attendance
-                </a>
-                <a class="nav-link" href="timetable">
-                    <i class="fas fa-calendar-alt"></i> Timetable
-                </a>
-                <a class="nav-link" href="calendar">
-                    <i class="fas fa-calendar"></i> Calendar
-                </a>
-            </div>
-        </div>
-    </aside>
+<body class="examiner-attendance-page">
+    <?php require __DIR__ . '/includes/header.php'; ?>
+    <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
-    <!-- Main Content -->
     <main class="main-content" id="mainContent">
         <div class="container-fluid">
             <h1 class="page-title">Attendance Records (View Only)</h1>
@@ -621,32 +391,41 @@ try {
                 <div style="background: #e8f0fe; padding: 16px; border-radius: 8px; text-align: center;">
                     <div style="font-size: 24px; font-weight: 600; color: #1967d2;"><?php echo $totalRecords; ?></div>
                     <div style="font-size: 12px; color: #5f6368;">Total Records</div>
+                    <p class="attendance-stat-help">All attendance entries for this school.</p>
                 </div>
                 <div style="background: #e6f4ea; padding: 16px; border-radius: 8px; text-align: center;">
                     <div style="font-size: 24px; font-weight: 600; color: #137333;"><?php echo $presentCount; ?></div>
                     <div style="font-size: 12px; color: #5f6368;">Present</div>
+                    <p class="attendance-stat-help">Entries marked present.</p>
                 </div>
                 <div style="background: #fce8e6; padding: 16px; border-radius: 8px; text-align: center;">
                     <div style="font-size: 24px; font-weight: 600; color: #c5221f;"><?php echo $absentCount; ?></div>
                     <div style="font-size: 12px; color: #5f6368;">Absent</div>
+                    <p class="attendance-stat-help">Entries marked absent.</p>
                 </div>
                 <div style="background: #fef7e0; padding: 16px; border-radius: 8px; text-align: center;">
                     <div style="font-size: 24px; font-weight: 600; color: #b06000;"><?php echo $lateCount; ?></div>
                     <div style="font-size: 12px; color: #5f6368;">Late</div>
+                    <p class="attendance-stat-help">Entries marked late.</p>
                 </div>
                 <div style="background: #f1f3f4; padding: 16px; border-radius: 8px; text-align: center;">
                     <div style="font-size: 24px; font-weight: 600; color: #5f6368;"><?php echo $excusedCount; ?></div>
                     <div style="font-size: 12px; color: #5f6368;">Excused</div>
+                    <p class="attendance-stat-help">Entries with an excused absence.</p>
                 </div>
             </div>
             
             <div class="card">
                 <div class="card-header">
-                    <i class="fas fa-filter me-2"></i>Filter Attendance Records
+                    <i class="fas fa-filter me-2"></i>Search and Filter Attendance
                 </div>
                 <div class="card-body">
                     <form method="GET" action="" class="row g-3">
                         <div class="col-md-3">
+                            <label class="form-label" for="attendanceStudentFilter">Student</label>
+                            <input type="search" name="student" id="attendanceStudentFilter" class="form-control" value="<?php echo htmlspecialchars($student_search, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Name or admission number" onchange="this.form.submit()">
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label">Class</label>
                             <select name="class_id" id="classSelect" class="form-control" onchange="updateStreams(); this.form.submit()">
                                 <option value="">All Classes</option>
@@ -657,7 +436,7 @@ try {
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-2">
                             <label class="form-label">Stream</label>
                             <select name="stream_id" id="streamSelect" class="form-control" onchange="this.form.submit()">
                                 <option value="">All Streams</option>
@@ -670,6 +449,27 @@ try {
                                         </option>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="attendanceYearFilter">Year</label>
+                            <select name="year" id="attendanceYearFilter" class="form-control" onchange="this.form.submit()">
+                                <option value="">All years</option>
+                                <?php foreach ($attendance_years as $attendance_year): ?>
+                                    <option value="<?php echo $attendance_year; ?>" <?php echo (string) $selected_year === (string) $attendance_year ? 'selected' : ''; ?>><?php echo $attendance_year; ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="attendanceTermFilter">Term</label>
+                            <select name="term" id="attendanceTermFilter" class="form-control" onchange="this.form.submit()">
+                                <option value="">All terms</option>
+                                <?php foreach ($attendance_terms as $attendance_term): ?>
+                                    <?php $termValue = $attendance_term['year'] . '|' . $attendance_term['term_name']; ?>
+                                    <option value="<?php echo htmlspecialchars($termValue, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $selected_term_value === $termValue ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($attendance_term['year'] . ' · ' . $attendance_term['term_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
                         <div class="col-md-2">
@@ -748,53 +548,11 @@ try {
         </div>
     </main>
 
-    <!-- Footer -->
-    <footer style="position: fixed; bottom: 0; left: 0; right: 0; background: #f8f9fa; padding: 12px 24px; text-align: center; font-size: 12px; color: #5f6368; z-index: 998;">
-        &copy; <?php echo date('Y'); ?> Kenya EduHub - Examiners Portal
-    </footer>
-
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         // Store all streams data for dynamic filtering
         const allStreamsData = <?php echo json_encode($all_streams); ?>;
-        
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const mainContent = document.getElementById('mainContent');
 
-            if (window.innerWidth <= 768) {
-                // Mobile: toggle show/hide
-                sidebar.classList.toggle('show');
-            } else {
-                // Desktop: toggle collapse/expand
-                sidebar.classList.toggle('collapsed');
-                mainContent.classList.toggle('expanded');
-            }
-        }
-
-        // Handle window resize to reset sidebar state
-        window.addEventListener('resize', function() {
-            const sidebar = document.getElementById('sidebar');
-            const mainContent = document.getElementById('mainContent');
-
-            if (window.innerWidth > 768) {
-                // Desktop: ensure proper state
-                sidebar.classList.remove('show');
-            } else {
-                // Mobile: ensure sidebar is hidden by default
-                sidebar.classList.remove('collapsed');
-                mainContent.classList.remove('expanded');
-                sidebar.classList.remove('show');
-            }
-        });
-        
-        function toggleSidebarSection(titleElement) {
-            const linksContainer = titleElement.nextElementSibling;
-            const isCollapsed = linksContainer.classList.contains('collapsed');
-            
-            linksContainer.classList.toggle('collapsed');
-            titleElement.classList.toggle('collapsed');
-        }
 
         function updateStreams() {
             const classSelect = document.getElementById('classSelect');
@@ -837,5 +595,6 @@ try {
             }
         }
     </script>
+<?php require __DIR__ . '/../includes/copywrite.php'; ?>
 </body>
 </html>

@@ -20,7 +20,11 @@ $allowed_routes = [
     'classes',
     'calendar',
     'timetable',
-    'streams'
+    'streams',
+    'profile',
+    'settings',
+    'messages',
+    'help'
 ];
 
 // Validate route
@@ -193,15 +197,11 @@ if ($route === 'login') {
             text-decoration: underline;
         }
     </style>
+    <style>body { background: #F0F4F9 !important; }</style>
 </head>
-<body>
+<body class="login-page">
     <div class="auth-container">
-        <div class="logo-text">
-            <div class="logo-circle">
-                <span style="color: #FF6B35; font-size: 28px;">K</span><span style="color: #008000; font-size: 24px;">E</span>
-            </div>
-            <span style="color: #FF6B35;">Kenya</span> <span style="color: #008000;">EduHub</span>
-        </div>
+        <div class="examiner-brand"><?php require __DIR__ . '/../includes/logo.php'; ?></div>
         
         <h1>Examiners Portal</h1>
         <p>Login to access your examiner dashboard</p>
@@ -211,16 +211,16 @@ if ($route === 'login') {
         <form id="loginForm">
             <div class="form-group">
                 <label for="loginEmail">Email</label>
-                <input type="email" class="form-control" id="loginEmail" required autocomplete="email">
+                <input type="email" class="form-control" id="loginEmail" required autocomplete="email" placeholder="Enter email address">
             </div>
             <div class="form-group">
                 <label for="loginPassword">Password</label>
-                <input type="password" class="form-control" id="loginPassword" required autocomplete="current-password">
+                <input type="password" class="form-control" id="loginPassword" required autocomplete="current-password" placeholder="Enter password">
             </div>
             <button type="submit" class="btn-primary">Login</button>
         </form>
         
-        <a href="../schools/index.php?route=login" class="back-link">Back to Schools Login</a>
+        <a href="../" class="back-link">Back to Home</a>
     </div>
     
     <script>
@@ -266,6 +266,7 @@ if ($route === 'login') {
             }
         });
     </script>
+<?php require __DIR__ . '/../includes/copywrite.php'; ?>
 </body>
 </html>
 <?php

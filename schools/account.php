@@ -97,6 +97,16 @@ try {
     error_log("Failed to fetch recent withdrawals: " . $e->getMessage());
 }
 
+$recent_payroll_disbursements = [];
+try {
+    $stmt = $pdo->prepare("SELECT d.amount, d.payment_method, d.status, d.destination_phone, d.destination_bank_name, d.destination_account_number, d.result_desc, d.mpesa_receipt_number, d.created_at, d.completed_at, e.full_name AS employee_name FROM employee_payroll_disbursements d JOIN employees e ON e.id = d.employee_id AND e.school_id = d.school_id WHERE d.school_id = ? ORDER BY d.created_at DESC LIMIT 15");
+    $stmt->execute([$school_id]);
+    $recent_payroll_disbursements = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    // Payroll tracking is optional on schools that have not applied its setup.
+    error_log("Failed to fetch recent payroll disbursements: " . $e->getMessage());
+}
+
 // Fetch active payout account configured in School Settings
 $saved_payout_account = null;
 try {
@@ -774,6 +784,41 @@ if (empty($_SESSION['csrf_token'])) {
             </div>
         </div>
         
+        <!-- Recent Payroll Transactions -->
+        <div class="card" id="recentPayrollTransactions">
+            <h2 class="card-title">Recent Payroll Transactions</h2>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>Employee</th><th>Method</th><th>Destination</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+                    <tbody>
+                    <?php if (empty($recent_payroll_disbursements)): ?>
+                        <tr><td colspan="6" class="text-center">No payroll transactions found</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($recent_payroll_disbursements as $payroll_transaction): ?>
+                            <?php
+                                $payroll_status = strtolower((string)($payroll_transaction['status'] ?? 'pending'));
+                                $payroll_badge = $payroll_status === 'completed' ? 'badge-success' : ($payroll_status === 'failed' ? 'badge-danger' : 'badge-warning');
+                                $payroll_destination = $payroll_transaction['payment_method'] === 'mpesa_b2c'
+                                    ? ($payroll_transaction['destination_phone'] ?? '')
+                                    : trim(($payroll_transaction['destination_bank_name'] ?? '') . ' ' . ($payroll_transaction['destination_account_number'] ?? ''));
+                            ?>
+                            <tr>
+                                <td><?php echo htmlspecialchars($payroll_transaction['employee_name'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><?php echo htmlspecialchars(strtoupper(str_replace('_', ' ', $payroll_transaction['payment_method'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><?php echo htmlspecialchars($payroll_destination ?: 'Not recorded', ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><strong>KES <?php echo number_format((float)$payroll_transaction['amount'], 2); ?></strong></td>
+                                <td><span class="badge <?php echo $payroll_badge; ?>"><?php echo htmlspecialchars(ucfirst($payroll_status), ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <?php if (!empty($payroll_transaction['mpesa_receipt_number'])): ?><br><span class="text-muted"><?php echo htmlspecialchars($payroll_transaction['mpesa_receipt_number'], ENT_QUOTES, 'UTF-8'); ?></span><?php elseif ($payroll_status === 'failed' && !empty($payroll_transaction['result_desc'])): ?><br><span class="text-muted"><?php echo htmlspecialchars($payroll_transaction['result_desc'], ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+                                </td>
+                                <td><?php echo date('M d, Y H:i', strtotime($payroll_transaction['completed_at'] ?: $payroll_transaction['created_at'])); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- Recent Payments -->
         <div class="card">
             <h2 class="card-title">Recent M-Pesa Payments</h2>

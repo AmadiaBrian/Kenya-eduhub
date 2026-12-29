@@ -122,6 +122,15 @@ try {
 } catch (PDOException $e) {
     error_log("Failed to fetch recent withdrawals: " . $e->getMessage());
 }
+
+$recent_payroll_disbursements = [];
+try {
+    $stmt = $pdo->prepare("SELECT d.amount, d.payment_method, d.status, d.destination_phone, d.destination_bank_name, d.destination_account_number, d.result_desc, d.mpesa_receipt_number, d.created_at, d.completed_at, e.full_name AS employee_name FROM employee_payroll_disbursements d JOIN employees e ON e.id = d.employee_id AND e.school_id = d.school_id WHERE d.school_id = ? ORDER BY d.created_at DESC LIMIT 15");
+    $stmt->execute([$school_id]);
+    $recent_payroll_disbursements = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (PDOException $e) {
+    error_log("Failed to fetch recent payroll disbursements: " . $e->getMessage());
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -533,54 +542,8 @@ try {
 </head>
 <body>
     <!-- Header -->
-    <header class="header">
-        <div class="header-left">
-            <button class="menu-btn" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            <div class="logo">
-                <div style="width: 40px; height: 40px; background: #FFD700; border: 3px solid #FF6B35; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 0;">
-                    <span style="font-weight: bold; font-size: 20px;">
-                        <span style="color: #FF6B35; font-size: 24px;">K</span><span style="color: #008000; font-size: 20px;">E</span>
-                    </span>
-                </div>
-                <span style="color: #FF6B35; font-weight: bold;">Kenya</span> <span style="color: #008000; font-weight: bold;">EduHub</span>
-            </div>
-        </div>
-        <div class="header-right">
-            <div class="user-avatar">
-                <?php echo strtoupper(substr($finance_manager_name, 0, 1)); ?>
-            </div>
-        </div>
-    </header>
-    
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <div class="sidebar-section">
-            <div class="sidebar-title">Main</div>
-            <a class="nav-link" href="dashboard">
-                <i class="fas fa-home"></i> Dashboard
-            </a>
-            <a class="nav-link" href="fees">
-                <i class="fas fa-file-invoice-dollar"></i> Fee Management
-            </a>
-            <a class="nav-link" href="reports">
-                <i class="fas fa-chart-bar"></i> Reports
-            </a>
-            <a class="nav-link active" href="account">
-                <i class="fas fa-wallet"></i> Account Balance
-            </a>
-        </div>
-        <div class="sidebar-section">
-            <div class="sidebar-title">Account</div>
-            <a class="nav-link" href="profile">
-                <i class="fas fa-user"></i> Profile
-            </a>
-            <a class="nav-link" href="logout">
-                <i class="fas fa-sign-out-alt"></i> Logout
-            </a>
-        </div>
-    </aside>
+    <?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
     
     <!-- Main Content -->
     <main class="main-content" id="mainContent">
@@ -843,6 +806,39 @@ try {
             </div>
         </div>
         
+        <!-- Recent Payroll Transactions -->
+        <div class="card" id="recentPayrollTransactions">
+            <h2 class="card-title">Recent Payroll Transactions</h2>
+            <div class="table-responsive"><table class="table">
+                <thead><tr><th>Employee</th><th>Method</th><th>Destination</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+                <tbody>
+                <?php if (empty($recent_payroll_disbursements)): ?>
+                    <tr><td colspan="6" class="text-center">No payroll transactions found</td></tr>
+                <?php else: ?>
+                    <?php foreach ($recent_payroll_disbursements as $payroll_transaction): ?>
+                        <?php
+                            $payroll_status = strtolower((string)($payroll_transaction['status'] ?? 'pending'));
+                            $payroll_badge = $payroll_status === 'completed' ? 'badge-success' : ($payroll_status === 'failed' ? 'badge-danger' : 'badge-warning');
+                            $payroll_destination = $payroll_transaction['payment_method'] === 'mpesa_b2c'
+                                ? ($payroll_transaction['destination_phone'] ?? '')
+                                : trim(($payroll_transaction['destination_bank_name'] ?? '') . ' ' . ($payroll_transaction['destination_account_number'] ?? ''));
+                        ?>
+                        <tr>
+                            <td><?php echo htmlspecialchars($payroll_transaction['employee_name'], ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td><?php echo htmlspecialchars(strtoupper(str_replace('_', ' ', $payroll_transaction['payment_method'])), ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td><?php echo htmlspecialchars($payroll_destination ?: 'Not recorded', ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td><strong>KES <?php echo number_format((float)$payroll_transaction['amount'], 2); ?></strong></td>
+                            <td><span class="badge <?php echo $payroll_badge; ?>"><?php echo htmlspecialchars(ucfirst($payroll_status), ENT_QUOTES, 'UTF-8'); ?></span>
+                                <?php if (!empty($payroll_transaction['mpesa_receipt_number'])): ?><br><span class="text-muted"><?php echo htmlspecialchars($payroll_transaction['mpesa_receipt_number'], ENT_QUOTES, 'UTF-8'); ?></span><?php elseif ($payroll_status === 'failed' && !empty($payroll_transaction['result_desc'])): ?><br><span class="text-muted"><?php echo htmlspecialchars($payroll_transaction['result_desc'], ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+                            </td>
+                            <td><?php echo date('M d, Y H:i', strtotime($payroll_transaction['completed_at'] ?: $payroll_transaction['created_at'])); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+                </tbody>
+            </table></div>
+        </div>
+
         <!-- Recent Payments -->
         <div class="card">
             <h2 class="card-title">Recent Fee Payments</h2>

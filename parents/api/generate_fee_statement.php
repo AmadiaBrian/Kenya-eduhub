@@ -144,6 +144,21 @@ try {
     }
 
     $total_balance = $total_fees - $total_paid;
+
+    require_once __DIR__ . '/../../includes/fee_statement_data.php';
+    $statementData = buildFeeStatementYearBreakdowns($pdo, (int)$school_id, (int)$student_id, (int)($student['class_id'] ?? 0));
+    $current_year = $statementData['current_year'];
+    $year_breakdowns = $statementData['year_breakdowns'];
+    $term_data = $year_breakdowns[$current_year]['terms'] ?? [];
+    $terms = array_keys($term_data);
+    $payments = $statementData['current_payments'];
+    $total_fees = $statementData['total_fees'];
+    $total_paid = $statementData['total_paid'];
+    $total_balance = $statementData['total_balance'];
+    $student['class_id'] = $statementData['class_id'];
+    $classStmt = $pdo->prepare("SELECT class_name FROM classes WHERE id = ? AND school_id = ? LIMIT 1");
+    $classStmt->execute([$student['class_id'], $school_id]);
+    $class_name = $classStmt->fetchColumn() ?: 'Not Assigned';
     
     // Generate PDF fee statement
     require_once __DIR__ . '/../../tools/fpdf/fpdf.php';
@@ -236,33 +251,48 @@ try {
     $pdf->Line(10, $pdf->GetY(), 200, $pdf->GetY());
     $pdf->Ln(3);
 
-    // Summary table header
-    $pdf->SetFillColor(232, 236, 239);
-    $pdf->SetFont('Arial', 'B', 9);
-    $pdf->Cell(55, 8, 'Term', 1, 0, 'C', true);
-    $pdf->Cell(45, 8, 'Fees', 1, 0, 'C', true);
-    $pdf->Cell(45, 8, 'Paid', 1, 0, 'C', true);
-    $pdf->Cell(45, 8, 'Balance', 1, 1, 'C', true);
-
-    // Summary table data
-    $pdf->SetFont('Arial', '', 9);
-    foreach ($terms as $row_index => $term) {
-        $data = $term_data[$term];
-        $fill = ($row_index % 2 === 1);
-        $pdf->SetFillColor($fill ? 250 : 255, $fill ? 250 : 255, $fill ? 250 : 255);
-        $pdf->Cell(55, 7, $term, 1, 0, 'C', true);
-        $pdf->Cell(45, 7, 'KES ' . number_format($data['fees'], 2), 1, 0, 'R', true);
-        $pdf->Cell(45, 7, 'KES ' . number_format($data['paid'], 2), 1, 0, 'R', true);
-        $pdf->SetTextColor($data['balance'] > 0 ? 197 : 19, $data['balance'] > 0 ? 34 : 115, $data['balance'] > 0 ? 31 : 51);
-        $pdf->Cell(45, 7, 'KES ' . number_format($data['balance'], 2), 1, 1, 'R', true);
+    ksort($year_breakdowns);
+    foreach ($year_breakdowns as $statement_year => $year_breakdown) {
+        $pdf->SetFont('Arial', 'B', 10);
+        $pdf->SetTextColor(255, 107, 53);
+        $pdf->Cell(0, 7, 'ACADEMIC YEAR ' . $statement_year, 0, 1, 'L');
         $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFillColor(232, 236, 239);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(55, 8, 'Term', 1, 0, 'C', true);
+        $pdf->Cell(45, 8, 'Fees', 1, 0, 'C', true);
+        $pdf->Cell(45, 8, 'Paid', 1, 0, 'C', true);
+        $pdf->Cell(45, 8, 'Balance', 1, 1, 'C', true);
+
+        $pdf->SetFont('Arial', '', 9);
+        $term_row_index = 0;
+        foreach ($year_breakdown['terms'] as $term_name => $term_data_row) {
+            $fill = ($term_row_index % 2 === 1);
+            $pdf->SetFillColor($fill ? 250 : 255, $fill ? 250 : 255, $fill ? 250 : 255);
+            $pdf->Cell(55, 7, (string)$term_name, 1, 0, 'C', true);
+            $pdf->Cell(45, 7, 'KES ' . number_format($term_data_row['fees'], 2), 1, 0, 'R', true);
+            $pdf->Cell(45, 7, 'KES ' . number_format($term_data_row['paid'], 2), 1, 0, 'R', true);
+            $pdf->SetTextColor($term_data_row['balance'] > 0 ? 197 : 19, $term_data_row['balance'] > 0 ? 34 : 115, $term_data_row['balance'] > 0 ? 31 : 51);
+            $pdf->Cell(45, 7, 'KES ' . number_format($term_data_row['balance'], 2), 1, 1, 'R', true);
+            $pdf->SetTextColor(0, 0, 0);
+            $term_row_index++;
+        }
+        $pdf->SetFillColor(240, 244, 249);
+        $pdf->SetDrawColor(255, 107, 53);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(55, 7, 'YEAR TOTAL', 1, 0, 'C', true);
+        $pdf->Cell(45, 7, 'KES ' . number_format($year_breakdown['fees'], 2), 1, 0, 'R', true);
+        $pdf->Cell(45, 7, 'KES ' . number_format($year_breakdown['paid'], 2), 1, 0, 'R', true);
+        $pdf->SetTextColor($year_breakdown['balance'] > 0 ? 197 : 19, $year_breakdown['balance'] > 0 ? 34 : 115, $year_breakdown['balance'] > 0 ? 31 : 51);
+        $pdf->Cell(45, 7, 'KES ' . number_format($year_breakdown['balance'], 2), 1, 1, 'R', true);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->Ln(3);
     }
 
-    // Total row
     $pdf->SetFillColor(240, 244, 249);
     $pdf->SetDrawColor(255, 107, 53);
     $pdf->SetFont('Arial', 'B', 9);
-    $pdf->Cell(55, 8, 'TOTAL', 1, 0, 'C', true);
+    $pdf->Cell(55, 8, 'CUMULATIVE TOTAL', 1, 0, 'C', true);
     $pdf->Cell(45, 8, 'KES ' . number_format($total_fees, 2), 1, 0, 'R', true);
     $pdf->Cell(45, 8, 'KES ' . number_format($total_paid, 2), 1, 0, 'R', true);
     $pdf->SetTextColor($total_balance > 0 ? 197 : 19, $total_balance > 0 ? 34 : 115, $total_balance > 0 ? 31 : 51);
@@ -317,7 +347,7 @@ try {
         mkdir(__DIR__ . '/../receipts', 0777, true);
     }
     
-    $pdf->Output($statement_path, 'F');
+    $pdf->Output('F', $statement_path);
     
     echo json_encode([
         'success' => true,

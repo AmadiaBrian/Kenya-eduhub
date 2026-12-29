@@ -60,17 +60,18 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#FF6B35">
     <title>Messages - <?php echo htmlspecialchars($parent_name, ENT_QUOTES, 'UTF-8'); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body { margin: 0; background: #F0F4F9; color: #202124; font-family: Roboto, Arial, sans-serif; font-size: 14px; }
-        .main-content { min-height: calc(100vh - 64px); margin-left: 256px; margin-top: 64px; padding: 28px 32px 48px; transition: margin-left .3s ease; }
+        .main-content { margin-left: 256px; margin-top: calc(var(--header-height, 64px) + 12px); padding: 28px 32px 24px; transition: margin-left .3s ease; }
         .main-content.expanded { margin-left: 0; }
         .messages-wrap { max-width: 1100px; margin: 0 auto; }
         .page-heading { margin-bottom: 22px; }
         .page-heading h1 { margin: 0 0 6px; font-size: 24px; font-weight: 400; }
         .page-heading p { margin: 0; color: #5f6368; }
-        .messages-card { background: #fff; border: 1px solid #dadce0; border-radius: 12px; overflow: hidden; }
+        .messages-card { background: #F0F4F9; border: 1px solid #e1e7ef; border-radius: 12px; overflow: hidden; }
         .messages-table-wrap { overflow-x: auto; }
         .messages-table { min-width: 720px; margin: 0; }
         .messages-table th { background: #f8fafd; color: #5f6368; font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -80,10 +81,10 @@ try {
         .status { display: inline-block; padding: 3px 9px; border-radius: 12px; background: #e6f4ea; color: #137333; }
         .status-failed { background: #fce8e6; color: #b3261e; }
         .empty-state { padding: 38px 20px; color: #5f6368; text-align: center; }
-        @media (max-width: 768px) { .main-content { margin-left: 0; padding: 20px 14px 36px; } }
+        @media (max-width: 768px) { .main-content { margin-left: 0; margin-top: calc(var(--header-height, 64px) + 12px); padding: 20px 14px 24px; } }
     </style>
 </head>
-<body>
+<body class="dashboard-page">
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 <?php require_once __DIR__ . '/includes/sidebar.php'; ?>
 <main class="main-content" id="mainContent">

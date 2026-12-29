@@ -351,7 +351,7 @@ if ($missingPayColumns) {
     $databaseName = $pdo->query('SELECT DATABASE()')->fetchColumn();
     error_response(
         'Database ' . $databaseName . ' is missing employee columns: ' . implode(', ', $missingPayColumns)
-        . '. Select this database in phpMyAdmin and run database/create_employee_payroll_tables.sql.',
+        . '. Select this database in phpMyAdmin and run database/new/setup_employee_payroll.sql.',
         409
     );
 }
@@ -393,7 +393,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'PUT') {
 
 try {
     if ($employeeId !== null) {
-        $stmt = $pdo->prepare("SELECT employee_number, bank_id FROM employees WHERE id = ? AND school_id = ?");
+        $stmt = $pdo->prepare("SELECT employee_number, bank_id, salary_payer, employment_category FROM employees WHERE id = ? AND school_id = ?");
         $stmt->execute([$employeeId, $school_id]);
         $existingEmployee = $stmt->fetch();
         if (!$existingEmployee) {
@@ -438,6 +438,23 @@ try {
     }
 
     $pdo->beginTransaction();
+    if ($employeeId !== null) {
+        $stmt = $pdo->prepare('SELECT id FROM employees WHERE id = ? AND school_id = ? FOR UPDATE');
+        $stmt->execute([$employeeId, $school_id]);
+        if (!$stmt->fetchColumn()) {
+            throw new RuntimeException('Employee not found. Reload the employee list and try again.');
+        }
+        if ($employee['salary_payer'] === 'government' || $employee['employment_category'] === 'government') {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM employee_payroll_plans
+                 WHERE employee_id = ? AND status = 'active'"
+            );
+            $stmt->execute([$employeeId]);
+            if ((int)$stmt->fetchColumn() > 0) {
+                throw new RuntimeException('End the active school payroll plan before changing this employee to government-paid.');
+            }
+        }
+    }
     if ($employeeId === null) {
         $columns = array_keys($employee);
         $columnSql = implode(', ', array_map(function ($column) {

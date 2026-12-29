@@ -166,7 +166,7 @@ if (isset($pdo, $_SESSION['parent_id'])) {
         margin-left: auto;
         display: flex;
         align-items: center;
-        gap: 16px;
+        gap: 8px;
     }
 
     .parent-messages-action {

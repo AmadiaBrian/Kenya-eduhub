@@ -582,74 +582,8 @@ try {
 </head>
 <body>
     <!-- Header -->
-    <header class="header">
-        <div class="header-left">
-            <button class="menu-btn" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            <div class="logo">
-                <div style="width: 32px; height: 32px; background: #FFD700; border: 2px solid #FF6B35; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 8px;">
-                    <span style="font-weight: bold; font-size: 16px;">
-                        <span style="color: #FF6B35; font-size: 20px;">K</span><span style="color: #008000; font-size: 16px;">E</span>
-                    </span>
-                </div>
-                <span style="color: #FF6B35; font-weight: bold;">Kenya</span> <span style="color: #008000; font-weight: bold;">EduHub</span>
-            </div>
-        </div>
-        <div class="header-right">
-            <div class="school-avatar">
-                <?php echo strtoupper(substr($school_name, 0, 1)); ?>
-            </div>
-        </div>
-    </header>
-    
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <div class="sidebar-section">
-            <div class="sidebar-title">
-                Main
-            </div>
-            <div class="sidebar-links">
-                <a class="nav-link" href="dashboard">
-                    <i class="fas fa-home"></i> Dashboard
-                </a>
-            </div>
-        </div>
-        
-        <div class="sidebar-section">
-            <div class="sidebar-title">
-                Financial
-            </div>
-            <div class="sidebar-links">
-                <a class="nav-link" href="fees">
-                    <i class="fas fa-money-bill-wave"></i> Fees
-                </a>
-                <a class="nav-link active" href="invoices">
-                    <i class="fas fa-file-invoice-dollar"></i> Invoices
-                </a>
-                <a class="nav-link" href="account">
-                    <i class="fas fa-wallet"></i> Account Balance
-                </a>
-            </div>
-        </div>
-        
-        <div class="sidebar-section">
-            <div class="sidebar-title">
-                Settings
-            </div>
-            <div class="sidebar-links">
-                <a class="nav-link" href="settings">
-                    <i class="fas fa-cog"></i> Settings
-                </a>
-                <a class="nav-link" href="profile">
-                    <i class="fas fa-user"></i> Profile
-                </a>
-                <a class="nav-link" href="logout">
-                    <i class="fas fa-sign-out-alt"></i> Logout
-                </a>
-            </div>
-        </div>
-    </aside>
+    <?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
     
     <!-- Main Content -->
     <main class="main-content" id="mainContent">
@@ -974,7 +908,16 @@ try {
             .then(data => {
                 console.log('Invoice generation response data:', data);
                 if (data.success) {
-                    notificationSystem.success('Invoices Generated', `Generated ${data.success_count} invoices successfully. ${data.error_count} failed.`);
+                    const failures = (data.results || []).filter(item => !item.result?.success).map(item => {
+                        const student = [item.student_name, item.admission_number].filter(Boolean).join(' · ');
+                        return `${student || 'Student ' + item.student_id}: ${item.result?.message || 'Invoice failed'}`;
+                    });
+                    const summary = `Generated ${data.success_count} invoices successfully. ${data.error_count} failed.`;
+                    if (failures.length) {
+                        notificationSystem.error('Some Invoices Failed', `${summary} ${failures.join(' | ')}`);
+                    } else {
+                        notificationSystem.success('Invoices Generated', summary);
+                    }
                     setTimeout(() => location.reload(), 2000);
                 } else {
                     notificationSystem.error('Error', data.message);

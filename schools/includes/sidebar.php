@@ -55,6 +55,7 @@ $sidebar_groups = [
     ]
 ];
 $current_sidebar_page = $active_page ?? '';
+$school_sidebar_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/schools/index.php')), '/') . '/index.php?route=';
 ?>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
 <style>
@@ -231,7 +232,7 @@ $current_sidebar_page = $active_page ?? '';
 
 <aside class="sidebar" id="sidebar" aria-label="School navigation">
     <div class="sidebar-section">
-        <a class="nav-link sidebar-dashboard<?php echo $current_sidebar_page === 'dashboard' ? ' active' : ''; ?>" href="dashboard">
+        <a class="nav-link sidebar-dashboard<?php echo $current_sidebar_page === 'dashboard' ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($school_sidebar_route_base . 'dashboard', ENT_QUOTES, 'UTF-8'); ?>">
             <span class="material-symbols-outlined" aria-hidden="true">dashboard</span> Dashboard
         </a>
 
@@ -243,7 +244,7 @@ $current_sidebar_page = $active_page ?? '';
                 </summary>
                 <div class="sidebar-links">
                     <?php foreach ($group['links'] as $link): ?>
-                        <a class="nav-link<?php echo $current_sidebar_page === $link['page'] ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($link['href'], ENT_QUOTES, 'UTF-8'); ?>"<?php echo $current_sidebar_page === $link['page'] ? ' aria-current="page"' : ''; ?>>
+                        <a class="nav-link<?php echo $current_sidebar_page === $link['page'] ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($school_sidebar_route_base . $link['page'], ENT_QUOTES, 'UTF-8'); ?>"<?php echo $current_sidebar_page === $link['page'] ? ' aria-current="page"' : ''; ?>>
                             <span class="material-symbols-outlined" aria-hidden="true"><?php echo htmlspecialchars($link['icon'], ENT_QUOTES, 'UTF-8'); ?></span>
                             <?php echo htmlspecialchars($link['label'], ENT_QUOTES, 'UTF-8'); ?>
                         </a>
@@ -253,7 +254,7 @@ $current_sidebar_page = $active_page ?? '';
         <?php endforeach; ?>
 
         <div class="sidebar-logout">
-            <a class="nav-link<?php echo $current_sidebar_page === 'logout' ? ' active' : ''; ?>" href="logout">
+            <a class="nav-link<?php echo $current_sidebar_page === 'logout' ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($school_sidebar_route_base . 'logout', ENT_QUOTES, 'UTF-8'); ?>">
                 <span class="material-symbols-outlined" aria-hidden="true">logout</span> Logout
             </a>
         </div>

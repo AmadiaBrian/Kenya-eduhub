@@ -49,7 +49,7 @@ if (isset($conn) && $conn instanceof mysqli) {
                 <span class="admin-notification-count" aria-hidden="true"><?php echo $admin_sms_alert_count > 99 ? '99+' : $admin_sms_alert_count; ?></span>
             <?php endif; ?>
         </a>
-        <button class="dark-mode-toggle" onclick="toggleDarkMode()" title="Toggle Dark Mode">
+        <button type="button" class="dark-mode-toggle" onclick="toggleDarkMode()" title="Toggle Dark Mode" aria-label="Toggle dark mode">
             <span class="material-symbols-outlined">dark_mode</span>
         </button>
         <details class="admin-profile-menu">
@@ -61,6 +61,9 @@ if (isset($conn) && $conn instanceof mysqli) {
             <nav class="admin-profile-popover" aria-label="Admin account">
                 <a href="../dashboard/profile"><span class="material-symbols-outlined" aria-hidden="true">person</span>Profile</a>
                 <a href="<?php echo htmlspecialchars($admin_base, ENT_QUOTES, 'UTF-8'); ?>/settings"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</a>
+                <button type="button" class="admin-mobile-theme-toggle dark-mode-toggle" onclick="toggleDarkMode()" aria-label="Toggle dark mode">
+                    <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>Dark mode
+                </button>
                 <a class="admin-profile-logout" href="<?php echo htmlspecialchars($admin_base, ENT_QUOTES, 'UTF-8'); ?>/logout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Log out</a>
             </nav>
         </details>
@@ -278,7 +281,8 @@ if (isset($conn) && $conn instanceof mysqli) {
         z-index: 1100;
     }
 
-    .admin-profile-popover a {
+    .admin-profile-popover a,
+    .admin-profile-popover button {
         display: flex;
         align-items: center;
         gap: 12px;
@@ -288,22 +292,40 @@ if (isset($conn) && $conn instanceof mysqli) {
         color: #3c4043;
         font-size: 14px;
         text-decoration: none;
+        font-family: inherit;
+        text-align: left;
     }
 
+    .admin-profile-popover button {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+    }
+
+    .admin-profile-popover .admin-mobile-theme-toggle { display: none; }
+
     .admin-profile-popover a:hover,
-    .admin-profile-popover a:focus-visible { background: #f1f3f4; outline: none; }
+    .admin-profile-popover a:focus-visible,
+    .admin-profile-popover button:hover,
+    .admin-profile-popover button:focus-visible { background: #f1f3f4; outline: none; }
     .admin-profile-popover .material-symbols-outlined { font-size: 20px; color: #5f6368; }
     .admin-profile-popover .admin-profile-logout { margin-top: 4px; padding-top: 4px; border-top: 1px solid #e8eaed; border-radius: 0 0 8px 8px; }
 
     .dark-mode .admin-profile-popover { background: #202124; border-color: #3c4043; }
     .dark-mode .admin-profile-popover a { color: #e8eaed; }
     .dark-mode .admin-profile-popover a:hover,
-    .dark-mode .admin-profile-popover a:focus-visible { background: rgba(255, 255, 255, .08); }
+    .dark-mode .admin-profile-popover a:focus-visible,
+    .dark-mode .admin-profile-popover button { color: #e8eaed; }
+    .dark-mode .admin-profile-popover button:hover,
+    .dark-mode .admin-profile-popover button:focus-visible { background: rgba(255, 255, 255, .08); }
 
     @media (max-width: 768px) {
         .header {
             padding: 0 16px;
         }
+        .header-right > .dark-mode-toggle { display: none; }
+        .admin-profile-popover .admin-mobile-theme-toggle { display: flex; }
     }
 </style>
 
@@ -499,10 +521,16 @@ if (isset($conn) && $conn instanceof mysqli) {
     function toggleDarkMode() {
         document.body.classList.toggle('dark-mode');
         localStorage.setItem('darkMode', document.body.classList.contains('dark-mode'));
+        document.querySelectorAll('.dark-mode-toggle .material-symbols-outlined').forEach(function (icon) {
+            icon.textContent = document.body.classList.contains('dark-mode') ? 'light_mode' : 'dark_mode';
+        });
     }
 
     // Load dark mode preference
     if (localStorage.getItem('darkMode') === 'true') {
         document.body.classList.add('dark-mode');
+        document.querySelectorAll('.dark-mode-toggle .material-symbols-outlined').forEach(function (icon) {
+            icon.textContent = 'light_mode';
+        });
     }
 </script>

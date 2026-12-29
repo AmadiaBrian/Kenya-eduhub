@@ -21,12 +21,17 @@ function generateInvoiceNumber($school_id, $pdo) {
         error_log("Error getting school code: " . $e->getMessage());
     }
     
-    // Get last invoice number for this school/month
+    // Continue from the highest existing sequence, not the row count. Deleted
+    // invoices leave gaps and a count can reuse an invoice number that exists.
     try {
-        $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM invoices WHERE school_id = ? AND YEAR(created_at) = ? AND MONTH(created_at) = ?");
-        $stmt->execute([$school_id, $year, $month]);
-        $result = $stmt->fetch();
-        $sequence = $result['count'] + 1;
+        $invoicePrefix = $prefix . '-' . $year . $month . '-';
+        $stmt = $pdo->prepare("SELECT invoice_number FROM invoices WHERE school_id = ? AND invoice_number LIKE ? ORDER BY invoice_number DESC LIMIT 1");
+        $stmt->execute([$school_id, $invoicePrefix . '%']);
+        $lastInvoiceNumber = (string) $stmt->fetchColumn();
+        $sequence = 1;
+        if ($lastInvoiceNumber !== '' && preg_match('/-(\d+)$/', $lastInvoiceNumber, $matches)) {
+            $sequence = (int) $matches[1] + 1;
+        }
     } catch (PDOException $e) {
         $sequence = 1;
     }
@@ -135,7 +140,7 @@ function generateStudentInvoice($student_id, $term, $year, $school_id, $pdo) {
 function generateClassInvoices($class_id, $term, $year, $school_id, $pdo) {
     try {
         // Get all students in this class
-        $stmt = $pdo->prepare("SELECT id FROM students WHERE class_id = ? AND school_id = ? AND status = 'active'");
+        $stmt = $pdo->prepare("SELECT id, first_name, last_name, admission_number FROM students WHERE class_id = ? AND school_id = ? AND status = 'active'");
         $stmt->execute([$class_id, $school_id]);
         $students = $stmt->fetchAll();
         
@@ -151,6 +156,8 @@ function generateClassInvoices($class_id, $term, $year, $school_id, $pdo) {
             $result = generateStudentInvoice($student['id'], $term, $year, $school_id, $pdo);
             $results[] = [
                 'student_id' => $student['id'],
+                'student_name' => trim(($student['first_name'] ?? '') . ' ' . ($student['last_name'] ?? '')),
+                'admission_number' => $student['admission_number'] ?? '',
                 'result' => $result
             ];
             

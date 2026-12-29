@@ -149,8 +149,8 @@ try {
         :root {
             --primary-color: #FF6B35;
             --secondary-color: #5f6368;
-            --bg-color: #f8f9fa;
-            --card-bg: #ffffff;
+            --bg-color: #F0F4F9;
+            --card-bg: #F0F4F9;
             --sidebar-width: 256px;
             --header-height: 64px;
         }
@@ -305,6 +305,7 @@ try {
             width: 100%;
             padding: 10px 12px;
             font-size: 14px;
+            background-color: #F0F4F9 !important;
             border: 1px solid #dadce0;
             border-radius: 8px;
             outline: none;
@@ -400,49 +401,8 @@ try {
 </head>
 <body>
     <!-- Header -->
-    <header class="header">
-        <div class="header-left">
-            <button class="menu-btn" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            <div class="logo">
-                <div style="width: 32px; height: 32px; background: #FFD700; border: 2px solid #FF6B35; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 8px;">
-                    <span style="font-weight: bold; font-size: 16px;">
-                        <span style="color: #FF6B35; font-size: 20px;">K</span><span style="color: #008000; font-size: 16px;">E</span>
-                    </span>
-                </div>
-                <span style="color: #FF6B35; font-weight: bold;">Kenya</span> <span style="color: #008000; font-weight: bold;">EduHub</span>
-            </div>
-        </div>
-    </header>
-    
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <a class="nav-link" href="dashboard">
-            <i class="fas fa-home"></i> Dashboard
-        </a>
-        <a class="nav-link" href="fees">
-            <i class="fas fa-money-bill-wave"></i> Fees
-        </a>
-        <a class="nav-link" href="invoices">
-            <i class="fas fa-file-invoice-dollar"></i> Invoices
-        </a>
-        <a class="nav-link" href="reminders">
-            <i class="fas fa-bell"></i> Reminders
-        </a>
-        <a class="nav-link" href="reports">
-            <i class="fas fa-chart-bar"></i> Reports
-        </a>
-        <a class="nav-link" href="account">
-            <i class="fas fa-wallet"></i> Account Balance
-        </a>
-        <a class="nav-link active" href="settings">
-            <i class="fas fa-cog"></i> Settings
-        </a>
-        <a class="nav-link" href="logout">
-            <i class="fas fa-sign-out-alt"></i> Logout
-        </a>
-    </aside>
+    <?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
     
     <!-- Main Content -->
     <main class="main-content" id="mainContent">
@@ -475,22 +435,22 @@ try {
                 
                 <div class="mb-3">
                     <label class="form-label">First Name</label>
-                    <input type="text" class="form-control" name="first_name" value="<?php echo htmlspecialchars($first_name); ?>" required>
+                    <input type="text" class="form-control" name="first_name" value="<?php echo htmlspecialchars($first_name); ?>" placeholder="Enter first name" required>
                 </div>
                 
                 <div class="mb-3">
                     <label class="form-label">Last Name</label>
-                    <input type="text" class="form-control" name="last_name" value="<?php echo htmlspecialchars($last_name); ?>" required>
+                    <input type="text" class="form-control" name="last_name" value="<?php echo htmlspecialchars($last_name); ?>" placeholder="Enter last name" required>
                 </div>
                 
                 <div class="mb-3">
                     <label class="form-label">Email</label>
-                    <input type="email" class="form-control" name="email" value="<?php echo htmlspecialchars($email); ?>" required>
+                    <input type="email" class="form-control" name="email" value="<?php echo htmlspecialchars($email); ?>" placeholder="name@example.com" required>
                 </div>
                 
                 <div class="mb-3">
                     <label class="form-label">Phone</label>
-                    <input type="tel" class="form-control" name="phone" value="<?php echo htmlspecialchars($phone); ?>">
+                    <input type="tel" class="form-control" name="phone" value="<?php echo htmlspecialchars($phone); ?>" placeholder="Enter phone number">
                 </div>
                 
                 <button type="submit" class="btn btn-primary">
@@ -507,17 +467,17 @@ try {
                 
                 <div class="mb-3">
                     <label class="form-label">Current Password</label>
-                    <input type="password" class="form-control" name="current_password" required>
+                    <input type="password" class="form-control" name="current_password" placeholder="Enter current password" required>
                 </div>
                 
                 <div class="mb-3">
                     <label class="form-label">New Password</label>
-                    <input type="password" class="form-control" name="new_password" required minlength="6">
+                    <input type="password" class="form-control" name="new_password" placeholder="Enter new password" required minlength="6">
                 </div>
                 
                 <div class="mb-3">
                     <label class="form-label">Confirm New Password</label>
-                    <input type="password" class="form-control" name="confirm_password" required minlength="6">
+                    <input type="password" class="form-control" name="confirm_password" placeholder="Confirm new password" required minlength="6">
                 </div>
                 
                 <button type="submit" class="btn btn-primary">
@@ -540,7 +500,7 @@ try {
     </main>
     
     <!-- Footer -->
-    <footer style="position: fixed; bottom: 0; left: 0; right: 0; background: #f8f9fa; border-top: 1px solid #e8eaed; padding: 20px 0; z-index: 1000;">
+    <footer style="position: fixed; bottom: 0; left: 0; right: 0; background: #F0F4F9; border-top: 1px solid #e8eaed; padding: 20px 0; z-index: 1000;">
         <div style="text-align: center;">
             <p style="margin: 0; color: #5f6368; font-size: 14px;">
                 <span style="color: #FF6B35;">&copy; 2026</span>

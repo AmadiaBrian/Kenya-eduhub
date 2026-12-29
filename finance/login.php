@@ -74,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         body {
-            background: #ffffff;
+            background: #F0F4F9;
             min-height: 100vh;
             display: flex;
             align-items: center;
@@ -147,6 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             width: 100%;
             padding: 13px 15px;
             font-size: 16px;
+            background-color: #F0F4F9 !important;
             border: 1px solid #dadce0;
             border-radius: 25px;
             outline: none;

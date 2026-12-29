@@ -157,38 +157,43 @@ try {
         sendJsonResponse(['success' => false, 'error' => 'No active students found in class']);
     }
     
-    $current_year = date('Y');
+    require_once __DIR__ . '/../../includes/fee_statement_data.php';
+    $current_year = (int)date('Y');
+    $yearStmt = $pdo->prepare(
+        "SELECT MAX(ay.year)
+         FROM academic_years ay
+         JOIN student_enrollments se ON se.academic_year_id = ay.id AND se.school_id = ay.school_id
+         WHERE ay.school_id = ? AND se.class_id = ? AND se.status = 'active'"
+    );
+    $yearStmt->execute([$school_id, $class_id]);
+    $activeClassYear = $yearStmt->fetchColumn();
+    if ($activeClassYear !== false && $activeClassYear !== null) {
+        $current_year = (int)$activeClassYear;
+    }
+    $yearTermsStmt = $pdo->prepare("SELECT term_name FROM terms WHERE school_id = ? AND year = ? ORDER BY term_number");
+    $yearTermsStmt->execute([$school_id, $current_year]);
+    $yearTerms = $yearTermsStmt->fetchAll(PDO::FETCH_COLUMN);
+    if ($yearTerms) {
+        $terms = $yearTerms;
+        $current_term = $active_term ?? ($terms[0] ?? 'Term 1');
+    }
+
     $class_fee_data = [];
     $total_class_fees = 0;
     $total_class_paid = 0;
     
     foreach ($students as $student) {
         $student_id = $student['id'];
-        
-        $stmt = $pdo->prepare("SELECT * FROM fee_structure WHERE school_id = ? AND class_id = ? AND year = ? ORDER BY term, fee_type");
-        $stmt->execute([$school_id, $class_id, $current_year]);
-        $fee_structures = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        
-        $stmt = $pdo->prepare("SELECT * FROM fee_payments WHERE student_id = ? AND year = ? AND status = 'completed' ORDER BY payment_date DESC");
-        $stmt->execute([$student_id, $current_year]);
-        $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        
-        $student_total_fees = 0;
-        $student_total_paid = 0;
-        
-        foreach ($fee_structures as $fs) {
-            $student_total_fees += floatval($fs['amount'] ?? 0);
-        }
-
-        foreach ($payments as $payment) {
-            $student_total_paid += floatval($payment['amount'] ?? 0);
-        }
+        $studentStatementData = buildFeeStatementYearBreakdowns($pdo, (int)$school_id, (int)$student_id, (int)$class_id, $current_year);
+        $student_total_fees = $studentStatementData['total_fees'];
+        $student_total_paid = $studentStatementData['total_paid'];
 
         $class_fee_data[] = [
             'student' => $student,
+            'year_breakdowns' => $studentStatementData['year_breakdowns'],
             'total_fees' => $student_total_fees,
             'total_paid' => $student_total_paid,
-            'balance' => $student_total_fees - $student_total_paid
+            'balance' => $studentStatementData['total_balance']
         ];
         
         $total_class_fees += $student_total_fees;
@@ -196,6 +201,25 @@ try {
     }
     
     $total_class_balance = $total_class_fees - $total_class_paid;
+
+    $class_year_totals = [];
+    foreach ($class_fee_data as $studentData) {
+        foreach ($studentData['year_breakdowns'] as $statementYear => $yearBreakdown) {
+            if (!isset($class_year_totals[$statementYear])) {
+                $class_year_totals[$statementYear] = ['terms' => [], 'fees' => 0.0, 'paid' => 0.0, 'balance' => 0.0];
+            }
+            foreach ($yearBreakdown['terms'] as $termName => $termData) {
+                if (!isset($class_year_totals[$statementYear]['terms'][$termName])) {
+                    $class_year_totals[$statementYear]['terms'][$termName] = ['fees' => 0.0, 'paid' => 0.0, 'balance' => 0.0];
+                }
+                foreach (['fees', 'paid', 'balance'] as $amountKey) {
+                    $class_year_totals[$statementYear]['terms'][$termName][$amountKey] += (float)$termData[$amountKey];
+                    $class_year_totals[$statementYear][$amountKey] += (float)$termData[$amountKey];
+                }
+            }
+        }
+    }
+    ksort($class_year_totals);
 
     $filename = "class_fee_statement_" . strtolower(str_replace(' ', '_', $class_name ?: "class")) . "_" . date('Y_m_d_His') . ".pdf";
 
@@ -256,64 +280,107 @@ try {
     $pdf->AliasNbPages();
     $pdf->AddPage();
 
-    // Table Header
-    $pdf->SetFont('Arial', 'B', 9);
-    $pdf->SetFillColor(232, 236, 239);
-    $pdf->SetDrawColor(0, 0, 0);
+    $pdf->SetAutoPageBreak(true, 18);
     $pdf->SetLineWidth(0.3);
+    $pdf->SetFont('Arial', 'B', 11);
+    $pdf->SetTextColor(255, 107, 53);
+    $pdf->Cell(0, 8, 'CLASS SUMMARY BY YEAR AND TERM', 0, 1, 'L');
+    $pdf->SetDrawColor(255, 107, 53);
+    $pdf->Line(10, $pdf->GetY(), 200, $pdf->GetY());
+    $pdf->Ln(3);
 
-    $pdf->Cell(10, 8, '#', 1, 0, 'C', true);
-    $pdf->Cell(30, 8, 'Admission No', 1, 0, 'C', true);
-    $pdf->Cell(55, 8, 'Student Name', 1, 0, 'L', true);
-    $pdf->Cell(25, 8, 'Stream', 1, 0, 'C', true);
-    $pdf->Cell(23, 8, 'Total Fees', 1, 0, 'R', true);
-    $pdf->Cell(23, 8, 'Total Paid', 1, 0, 'R', true);
-    $pdf->Cell(24, 8, 'Balance', 1, 1, 'R', true);
-
-    $pdf->SetFont('Arial', '', 9);
-
-    foreach ($class_fee_data as $index => $data) {
-        $fill = ($index % 2 == 1);
-        if ($fill) {
-            $pdf->SetFillColor(250, 250, 250);
-        } else {
-            $pdf->SetFillColor(255, 255, 255);
-        }
-
-        $pdf->Cell(10, 7, ($index + 1), 1, 0, 'C', true);
-        $pdf->Cell(30, 7, $data['student']['admission_number'], 1, 0, 'C', true);
-        $pdf->Cell(55, 7, strtoupper($data['student']['first_name'] . ' ' . $data['student']['last_name']), 1, 0, 'L', true);
-        $pdf->Cell(25, 7, $data['student']['stream_name'] ?? '-', 1, 0, 'C', true);
-        $pdf->Cell(23, 7, number_format($data['total_fees']), 1, 0, 'R', true);
-        $pdf->Cell(23, 7, number_format($data['total_paid']), 1, 0, 'R', true);
-
-        if ($data['balance'] > 0) {
-            $pdf->SetTextColor(197, 34, 31);
-        } else {
-            $pdf->SetTextColor(19, 115, 51);
-        }
-        $pdf->Cell(24, 7, number_format($data['balance']), 1, 1, 'R', true);
+    foreach ($class_year_totals as $statementYear => $yearTotals) {
+        $pdf->SetFont('Arial', 'B', 10);
+        $pdf->SetTextColor(255, 107, 53);
+        $pdf->Cell(0, 7, 'ACADEMIC YEAR ' . $statementYear, 0, 1, 'L');
         $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFillColor(232, 236, 239);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(55, 8, 'Term', 1, 0, 'C', true);
+        $pdf->Cell(45, 8, 'Total Fees', 1, 0, 'C', true);
+        $pdf->Cell(45, 8, 'Total Paid', 1, 0, 'C', true);
+        $pdf->Cell(45, 8, 'Balance', 1, 1, 'C', true);
+        $pdf->SetFont('Arial', '', 9);
+        $termIndex = 0;
+        foreach ($yearTotals['terms'] as $termName => $termTotals) {
+            $fill = ($termIndex % 2 === 1);
+            $pdf->SetFillColor($fill ? 250 : 255, $fill ? 250 : 255, $fill ? 250 : 255);
+            $pdf->Cell(55, 7, (string)$termName, 1, 0, 'C', true);
+            $pdf->Cell(45, 7, 'KES ' . number_format($termTotals['fees'], 2), 1, 0, 'R', true);
+            $pdf->Cell(45, 7, 'KES ' . number_format($termTotals['paid'], 2), 1, 0, 'R', true);
+            $pdf->SetTextColor($termTotals['balance'] > 0 ? 197 : 19, $termTotals['balance'] > 0 ? 34 : 115, $termTotals['balance'] > 0 ? 31 : 51);
+            $pdf->Cell(45, 7, 'KES ' . number_format($termTotals['balance'], 2), 1, 1, 'R', true);
+            $pdf->SetTextColor(0, 0, 0);
+            $termIndex++;
+        }
+        $pdf->SetFillColor(240, 244, 249);
+        $pdf->SetFont('Arial', 'B', 9);
+        $pdf->Cell(55, 7, 'YEAR TOTAL', 1, 0, 'C', true);
+        $pdf->Cell(45, 7, 'KES ' . number_format($yearTotals['fees'], 2), 1, 0, 'R', true);
+        $pdf->Cell(45, 7, 'KES ' . number_format($yearTotals['paid'], 2), 1, 0, 'R', true);
+        $pdf->SetTextColor($yearTotals['balance'] > 0 ? 197 : 19, $yearTotals['balance'] > 0 ? 34 : 115, $yearTotals['balance'] > 0 ? 31 : 51);
+        $pdf->Cell(45, 7, 'KES ' . number_format($yearTotals['balance'], 2), 1, 1, 'R', true);
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->Ln(3);
     }
 
-    $pdf->Ln(8);
+    $pdf->SetFont('Arial', 'B', 10);
+    $pdf->SetTextColor(255, 107, 53);
+    $pdf->Cell(0, 8, 'STUDENT BALANCES BY YEAR AND TERM', 0, 1, 'L');
+    $pdf->SetTextColor(0, 0, 0);
+    $pdf->SetDrawColor(255, 107, 53);
+    $pdf->Line(10, $pdf->GetY(), 200, $pdf->GetY());
+    $pdf->Ln(3);
 
-    // Summary Box
+    foreach ($class_year_totals as $statementYear => $yearTotals) {
+        $termNames = array_keys($yearTotals['terms']);
+        $studentWidth = 55;
+        $totalWidth = 25;
+        $termWidth = (190 - $studentWidth - $totalWidth) / max(count($termNames), 1);
+        $pdf->SetFont('Arial', 'B', 10);
+        $pdf->SetTextColor(255, 107, 53);
+        $pdf->Cell(0, 7, 'ACADEMIC YEAR ' . $statementYear, 0, 1, 'L');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFillColor(232, 236, 239);
+        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->Cell($studentWidth, 8, 'Student', 1, 0, 'C', true);
+        foreach ($termNames as $termName) $pdf->Cell($termWidth, 8, (string)$termName, 1, 0, 'C', true);
+        $pdf->Cell($totalWidth, 8, 'Year Total', 1, 1, 'C', true);
+        $pdf->SetFont('Arial', '', 8);
+        $rowIndex = 0;
+        foreach ($class_fee_data as $data) {
+            if (!isset($data['year_breakdowns'][$statementYear])) continue;
+            $yearData = $data['year_breakdowns'][$statementYear];
+            $fill = ($rowIndex % 2 === 1);
+            $pdf->SetFillColor($fill ? 250 : 255, $fill ? 250 : 255, $fill ? 250 : 255);
+            $studentName = trim(($data['student']['first_name'] ?? '') . ' ' . ($data['student']['last_name'] ?? ''));
+            $pdf->Cell($studentWidth, 7, ($data['student']['admission_number'] ?? '') . ' - ' . substr($studentName, 0, 20), 1, 0, 'L', true);
+            foreach ($termNames as $termName) {
+                $balance = $yearData['terms'][$termName]['balance'] ?? 0;
+                $pdf->SetTextColor($balance > 0 ? 197 : 19, $balance > 0 ? 34 : 115, $balance > 0 ? 31 : 51);
+                $pdf->Cell($termWidth, 7, number_format($balance, 2), 1, 0, 'R', true);
+            }
+            $pdf->SetFont('Arial', 'B', 8);
+            $pdf->SetTextColor($yearData['balance'] > 0 ? 197 : 19, $yearData['balance'] > 0 ? 34 : 115, $yearData['balance'] > 0 ? 31 : 51);
+            $pdf->Cell($totalWidth, 7, number_format($yearData['balance'], 2), 1, 1, 'R', true);
+            $pdf->SetFont('Arial', '', 8);
+            $rowIndex++;
+        }
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->Ln(4);
+    }
+
     $pdf->SetFillColor(240, 244, 249);
     $pdf->SetDrawColor(255, 107, 53);
-    $pdf->Rect(10, $pdf->GetY(), 190, 22, 'DF');
-
+    $pdf->Rect(10, $pdf->GetY(), 190, 18, 'DF');
     $pdf->SetY($pdf->GetY() + 3);
     $pdf->SetX(15);
     $pdf->SetFont('Arial', 'B', 10);
-    $pdf->Cell(0, 5, 'Class Financial Summary', 0, 1, 'L');
-
+    $pdf->Cell(0, 5, 'Cumulative Class Financial Summary', 0, 1, 'L');
     $pdf->SetFont('Arial', '', 9);
     $pdf->SetX(15);
-    $summaryLine = "Total Candidates: " . count($class_fee_data) .
-                   " | Fees: KES " . number_format($total_class_fees) .
-                   " | Paid: KES " . number_format($total_class_paid) .
-                   " | Balance: KES " . number_format($total_class_balance);
+    $summaryLine = 'Students: ' . count($class_fee_data) . ' | Fees: KES ' . number_format($total_class_fees, 2) .
+        ' | Paid: KES ' . number_format($total_class_paid, 2) . ' | Balance: KES ' . number_format($total_class_balance, 2);
     $pdf->Cell(0, 5, $summaryLine, 0, 1, 'L');
 
     $pdf->Output('F', $filepath);

@@ -99,8 +99,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
         :root {
             --primary-color: #FF6B35;
             --secondary-color: #5f6368;
-            --bg-color: #f8f9fa;
-            --card-bg: #ffffff;
+            --bg-color: #F0F4F9;
+            --card-bg: #F0F4F9;
             --sidebar-width: 256px;
             --header-height: 64px;
         }
@@ -283,6 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
         }
         
         .form-control {
+            background-color: #F0F4F9 !important;
             border: 1px solid #dadce0;
             border-radius: 4px;
             padding: 10px 12px;
@@ -392,51 +393,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
 </head>
 <body>
     <!-- Header -->
-    <header class="header">
-        <div class="header-left">
-            <button class="menu-btn" onclick="toggleSidebar()">
-                <i class="fas fa-bars"></i>
-            </button>
-            <div class="logo">
-                <div style="width: 40px; height: 40px; background: #FFD700; border: 3px solid #FF6B35; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 0;">
-                    <span style="font-weight: bold; font-size: 20px;">
-                        <span style="color: #FF6B35; font-size: 24px;">K</span><span style="color: #008000; font-size: 20px;">E</span>
-                    </span>
-                </div>
-                <span style="color: #FF6B35; font-weight: bold;">Kenya</span> <span style="color: #008000; font-weight: bold;">EduHub</span>
-            </div>
-        </div>
-        <div class="header-right">
-            <div class="user-avatar">
-                <?php echo strtoupper(substr($finance_manager_name, 0, 1)); ?>
-            </div>
-        </div>
-    </header>
-    
-    <!-- Sidebar -->
-    <aside class="sidebar" id="sidebar">
-        <div class="sidebar-section">
-            <div class="sidebar-title">Main</div>
-            <a class="nav-link" href="dashboard">
-                <i class="fas fa-home"></i> Dashboard
-            </a>
-            <a class="nav-link" href="fees">
-                <i class="fas fa-file-invoice-dollar"></i> Fee Management
-            </a>
-            <a class="nav-link" href="reports">
-                <i class="fas fa-chart-bar"></i> Reports
-            </a>
-        </div>
-        <div class="sidebar-section">
-            <div class="sidebar-title">Account</div>
-            <a class="nav-link active" href="profile">
-                <i class="fas fa-user"></i> Profile
-            </a>
-            <a class="nav-link" href="logout">
-                <i class="fas fa-sign-out-alt"></i> Logout
-            </a>
-        </div>
-    </aside>
+    <?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
     
     <!-- Main Content -->
     <main class="main-content" id="mainContent">
@@ -508,20 +466,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <label class="form-label">First Name</label>
-                        <input type="text" class="form-control" name="first_name" value="<?php echo htmlspecialchars($finance_manager['first_name'] ?? ''); ?>" required>
+                        <input type="text" class="form-control" name="first_name" value="<?php echo htmlspecialchars($finance_manager['first_name'] ?? ''); ?>" placeholder="Enter first name" required>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label class="form-label">Last Name</label>
-                        <input type="text" class="form-control" name="last_name" value="<?php echo htmlspecialchars($finance_manager['last_name'] ?? ''); ?>" required>
+                        <input type="text" class="form-control" name="last_name" value="<?php echo htmlspecialchars($finance_manager['last_name'] ?? ''); ?>" placeholder="Enter last name" required>
                     </div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Phone</label>
-                    <input type="text" class="form-control" name="phone" value="<?php echo htmlspecialchars($finance_manager['phone'] ?? ''); ?>" required>
+                    <input type="text" class="form-control" name="phone" value="<?php echo htmlspecialchars($finance_manager['phone'] ?? ''); ?>" placeholder="Enter phone number" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Address</label>
-                    <textarea class="form-control" name="address" rows="3"><?php echo htmlspecialchars($finance_manager['address'] ?? ''); ?></textarea>
+                    <textarea class="form-control" name="address" rows="3" placeholder="Enter your address"><?php echo htmlspecialchars($finance_manager['address'] ?? ''); ?></textarea>
                 </div>
                 <button type="submit" name="update_profile" class="btn btn-primary">
                     <i class="fas fa-save me-2"></i> Update Profile
@@ -535,16 +493,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
             <form method="POST">
                 <div class="mb-3">
                     <label class="form-label">Current Password</label>
-                    <input type="password" class="form-control" name="current_password" required>
+                    <input type="password" class="form-control" name="current_password" placeholder="Enter current password" required>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">New Password</label>
-                    <input type="password" class="form-control" name="new_password" required minlength="8">
+                    <input type="password" class="form-control" name="new_password" placeholder="Enter new password" required minlength="8">
                     <small class="text-muted">Minimum 8 characters</small>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Confirm New Password</label>
-                    <input type="password" class="form-control" name="confirm_password" required minlength="8">
+                    <input type="password" class="form-control" name="confirm_password" placeholder="Confirm new password" required minlength="8">
                 </div>
                 <button type="submit" name="change_password" class="btn btn-primary">
                     <i class="fas fa-key me-2"></i> Change Password
@@ -565,14 +523,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
     </script>
     <script src="../assets/js/notifications.js"></script>
     
-    <!-- Footer -->
-    <footer style="background: transparent; color: white; padding: 2rem; text-align: center; border-top: 1px solid rgba(255, 255, 255, 0.1);">
-        <p style="margin: 0;">
-            <span style="color: #FF6B35;">&copy; 2026</span> 
-            <span style="color: #FF6B35;">Kenya</span> 
-            <span style="color: #008000;">EduHub</span>
-            <span style="color: #008000;">. All rights reserved.</span>
-        </p>
-    </footer>
+    <?php require_once __DIR__ . '/../includes/copywrite.php'; ?>
 </body>
 </html>

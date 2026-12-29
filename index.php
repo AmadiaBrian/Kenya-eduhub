@@ -96,6 +96,7 @@ try {
     
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
     
     <!-- Structured Data for Educational Organization -->
     <script type="application/ld+json">
@@ -525,11 +526,11 @@ try {
             cursor: pointer;
             padding: 0.5rem;
             z-index: 1001;
+            flex: 0 0 auto;
         }
 
         .mobile-menu-toggle span {
             display: block;
-            width: 25px;
             height: 3px;
             background: var(--text-color);
             margin: 5px 0;
@@ -1516,6 +1517,24 @@ try {
         @media (max-width: 768px) {
             .mobile-menu-toggle {
                 display: block;
+                order: -1;
+                margin-right: 8px;
+            }
+
+            .mobile-menu-toggle span:nth-child(1) {
+                width: 16px;
+            }
+
+            .mobile-menu-toggle span:nth-child(2) {
+                width: 22px;
+            }
+
+            .mobile-menu-toggle span:nth-child(3) {
+                width: 28px;
+            }
+
+            .logo {
+                flex: 1;
             }
 
             .desktop-only {
@@ -1862,8 +1881,11 @@ try {
         }
 
         .hero-stat {
-            min-height: 88px;
+            min-height: 112px;
             padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
             text-align: left;
             background: #fff;
             border: 1px solid #e8eaed;
@@ -1891,6 +1913,13 @@ try {
             font-weight: 600;
             letter-spacing: 0.7px;
             text-shadow: none;
+        }
+
+        .hero-stat-description {
+            margin-top: 5px;
+            color: #6f7479;
+            font-size: 12px;
+            line-height: 1.45;
         }
 
         .hero .cta-buttons {
@@ -2078,9 +2107,10 @@ try {
             .hero { padding: 42px 18px 52px; }
             .hero h1 { font-size: 2.35rem; letter-spacing: -0.6px; }
             .hero-stats { gap: 9px; }
-            .hero-stat { min-height: 80px; padding: 12px; }
+            .hero-stat { min-height: 102px; padding: 12px; }
             .hero-stat-number { font-size: 23px; }
             .hero-stat-label { font-size: 10px; letter-spacing: 0.4px; }
+            .hero-stat-description { font-size: 11px; }
             .hero .cta-buttons { align-items: stretch; flex-direction: column; }
             .hero .cta-btn { width: 100%; }
             .hero-visual { min-height: 320px; border-radius: 18px; }
@@ -2161,15 +2191,33 @@ try {
         }
 
         .impact-icon {
-            width: 42px;
-            height: 42px;
             margin-bottom: 18px;
-            display: grid;
-            place-items: center;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             color: #008000;
-            background: rgba(0, 128, 0, 0.09);
-            border-radius: 11px;
-            font-size: 17px;
+            background: transparent;
+            font-size: 30px;
+            line-height: 1;
+        }
+
+        .impact-icon .material-symbols-outlined,
+        .impact-note .material-symbols-outlined {
+            font-family: 'Material Symbols Outlined';
+            font-weight: normal;
+            font-style: normal;
+            line-height: 1;
+            display: inline-block;
+            white-space: nowrap;
+            direction: ltr;
+            -webkit-font-feature-settings: 'liga';
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .impact-icon .material-symbols-outlined,
+        .impact-note .material-symbols-outlined {
+            font-size: inherit;
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 28;
         }
 
         .impact-section .stat-item h3 {
@@ -2190,6 +2238,13 @@ try {
             text-transform: uppercase;
         }
 
+        .impact-section .impact-description {
+            margin-top: 9px;
+            color: #6f7479;
+            font-size: 13px;
+            line-height: 1.55;
+        }
+
         .impact-note {
             margin-top: 22px;
             padding: 18px 22px;
@@ -2204,7 +2259,7 @@ try {
             line-height: 1.6;
         }
 
-        .impact-note i { color: #FF6B35; }
+        .impact-note .material-symbols-outlined { color: #FF6B35; font-size: 22px; }
 
         .dark-mode .stats.impact-section { background: #1a1a1a; border-top-color: #2a2a2a; }
         .dark-mode .impact-section .section-title { color: #e8eaed; }
@@ -2224,10 +2279,11 @@ try {
             .impact-heading { margin-bottom: 28px; }
             .impact-subtitle { font-size: 14px; }
             .impact-section .stats-grid { gap: 12px; }
-            .impact-section .stat-item { min-height: 165px; padding: 18px 15px; }
-            .impact-icon { width: 38px; height: 38px; margin-bottom: 14px; }
+            .impact-section .stat-item { min-height: 190px; padding: 18px 15px; }
+            .impact-icon { margin-bottom: 14px; font-size: 27px; }
             .impact-section .stat-item h3 { font-size: 25px; }
             .impact-section .stat-item p { font-size: 11px; }
+            .impact-section .impact-description { font-size: 12px; }
             .impact-note { align-items: flex-start; padding: 15px; font-size: 13px; }
         }
     </style>
@@ -2239,7 +2295,7 @@ try {
             <a href="./" class="logo" itemprop="url">
                 <?php require_once 'includes/logo.php'; ?>
             </a>
-            <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle mobile menu">
+            <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle mobile menu">
                 <span></span>
                 <span></span>
                 <span></span>
@@ -2335,18 +2391,22 @@ try {
                     <div class="hero-stat">
                         <span class="hero-stat-number"><?php echo $total_users; ?>+</span>
                         <span class="hero-stat-label">Active Students</span>
+                        <span class="hero-stat-description">Learners building skills and reaching their goals.</span>
                     </div>
                     <div class="hero-stat">
                         <span class="hero-stat-number"><?php echo $total_resources; ?>+</span>
                         <span class="hero-stat-label">Learning Resources</span>
+                        <span class="hero-stat-description">Free materials for study, revision and teaching.</span>
                     </div>
                     <div class="hero-stat">
                         <span class="hero-stat-number"><?php echo $total_downloads; ?>+</span>
                         <span class="hero-stat-label">Downloads</span>
+                        <span class="hero-stat-description">Resources already supporting learning and research.</span>
                     </div>
                     <div class="hero-stat">
                         <span class="hero-stat-number">50+</span>
                         <span class="hero-stat-label">Institutions</span>
+                        <span class="hero-stat-description">Schools connecting their communities through EduHub.</span>
                     </div>
                 </div>
 
@@ -2526,38 +2586,44 @@ try {
             </div>
             <div class="stats-grid">
                 <div class="stat-item">
-                    <span class="impact-icon"><i class="fas fa-user-graduate" aria-hidden="true"></i></span>
+                    <span class="impact-icon"><span class="material-symbols-outlined" aria-hidden="true">school</span></span>
                     <h3><?php echo $total_users; ?>+</h3>
                     <p>Active Users</p>
+                    <span class="impact-description">Learners, families and educators learning together.</span>
                 </div>
                 <div class="stat-item">
-                    <span class="impact-icon"><i class="fas fa-book-open" aria-hidden="true"></i></span>
+                    <span class="impact-icon"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span></span>
                     <h3><?php echo $total_resources; ?>+</h3>
                     <p>Free Resources</p>
+                    <span class="impact-description">Study and teaching materials ready to explore.</span>
                 </div>
                 <div class="stat-item">
-                    <span class="impact-icon"><i class="fas fa-download" aria-hidden="true"></i></span>
+                    <span class="impact-icon"><span class="material-symbols-outlined" aria-hidden="true">download</span></span>
                     <h3><?php echo $total_downloads; ?>+</h3>
                     <p>Resource Downloads</p>
+                    <span class="impact-description">Resources accessed to support learning and research.</span>
                 </div>
                 <div class="stat-item">
-                    <span class="impact-icon"><i class="fas fa-school" aria-hidden="true"></i></span>
+                    <span class="impact-icon"><span class="material-symbols-outlined" aria-hidden="true">domain</span></span>
                     <h3>50+</h3>
                     <p>Schools Connected</p>
+                    <span class="impact-description">Schools bringing their learning community online.</span>
                 </div>
                 <div class="stat-item">
-                    <span class="impact-icon"><i class="fas fa-chalkboard-teacher" aria-hidden="true"></i></span>
+                    <span class="impact-icon"><span class="material-symbols-outlined" aria-hidden="true">co_present</span></span>
                     <h3>200+</h3>
                     <p>Teachers Active</p>
+                    <span class="impact-description">Educators sharing knowledge and guiding learners.</span>
                 </div>
                 <div class="stat-item">
-                    <span class="impact-icon"><i class="fas fa-users" aria-hidden="true"></i></span>
+                    <span class="impact-icon"><span class="material-symbols-outlined" aria-hidden="true">groups</span></span>
                     <h3>1000+</h3>
                     <p>Parents Engaged</p>
+                    <span class="impact-description">Parents staying connected to their child’s education.</span>
                 </div>
             </div>
             <div class="impact-note">
-                <i class="fas fa-lightbulb" aria-hidden="true"></i>
+                <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
                 <span>From school administration to everyday learning, the platform brings useful education tools into one connected experience.</span>
             </div>
         </div>

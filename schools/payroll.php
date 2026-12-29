@@ -79,19 +79,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', $p
                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employee_payroll_plans' AND COLUMN_NAME = 'pay_frequency'"
                 );
                 if (strpos((string)$stmt->fetchColumn(), 'end_of_contract') === false) {
-                    throw new InvalidArgumentException('Run database/create_employee_payroll_tables.sql in users_db to enable contract-completion plans.');
+                    throw new InvalidArgumentException('Run database/new/setup_employee_payroll.sql in users_db to enable contract-completion plans.');
                 }
             }
 
+            $pdo->beginTransaction();
             $stmt = $pdo->prepare(
                 "SELECT id, salary_payer, employment_category FROM employees
-                 WHERE id = ? AND school_id = ? AND status = 'active' LIMIT 1"
+                 WHERE id = ? AND school_id = ? AND status = 'active' LIMIT 1 FOR UPDATE"
             );
             $stmt->execute([$employeeId, $schoolId]);
             $employee = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$employee) throw new InvalidArgumentException('The selected active employee was not found.');
             if ($employee['salary_payer'] === 'government' || $employee['employment_category'] === 'government') {
                 throw new InvalidArgumentException('Government-paid employees cannot be enrolled in school payroll.');
+            }
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM employee_payroll_plans
+                 WHERE employee_id = ? AND status = 'active'"
+            );
+            $stmt->execute([$employeeId]);
+            if ((int)$stmt->fetchColumn() > 0) {
+                throw new InvalidArgumentException('This employee already has an active payroll plan. End that plan before adding another.');
             }
 
             $stmt = $pdo->prepare(
@@ -101,6 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', $p
                  VALUES (?, ?, ?, ?, ?, 'KES', ?, ?, 'active', NULL, NULL)"
             );
             $stmt->execute([$schoolId, $employeeId, $frequency, $rateBasis, $rateAmount, $effectiveFrom, $effectiveTo]);
+            $pdo->commit();
             $_SESSION['payroll_flash'] = ['type' => 'success', 'message' => 'Payroll plan added. Create pay periods from this plan as work is completed.'];
         } elseif ($action === 'create_period') {
             $planId = filter_var($_POST['plan_id'] ?? null, FILTER_VALIDATE_INT);
@@ -179,7 +189,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', $p
                 throw new InvalidArgumentException('This employee has no saved phone number. Add a phone number in Employees before using M-Pesa B2C.');
             }
             if (in_array($method, ['mpesa_b2b', 'mpesa_b2c'], true) && !$hasDestinationColumns) {
-                throw new InvalidArgumentException('Run database/create_employee_payroll_tables.sql in users_db before recording bank or M-Pesa destination details.');
+                throw new InvalidArgumentException('Run database/new/setup_employee_payroll.sql in users_db before recording bank or M-Pesa destination details.');
             }
             $stmt = $pdo->prepare('SELECT COALESCE(SUM(amount), 0) FROM employee_payroll_payments WHERE payroll_period_id = ?');
             $stmt->execute([$periodId]);
@@ -405,7 +415,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'prepa
             $pdo->rollBack();
         }
         error_log('Could not prepare monthly payroll: ' . $e->getMessage());
-        $_SESSION['payroll_flash'] = ['type' => 'danger', 'message' => 'Could not prepare this month’s payroll. Check the employee payroll setup and try again.'];
+        $_SESSION['payroll_flash'] = ['type' => 'danger', 'message' => 'Could not prepare this monthâ€™s payroll. Check the employee payroll setup and try again.'];
     }
     header('Location: payroll');
     exit;
@@ -421,12 +431,12 @@ $payrollDisbursements = [];
 $periodsThisMonth = 0;
 $eligibleMonthlyEmployeeCount = 0;
 $payrollLoadError = null;
-$payrollSetupMessage = 'Run database/create_employee_payroll_tables.sql in users_db to create or update the payroll tables.';
+$payrollSetupMessage = 'Run database/new/setup_employee_payroll.sql in users_db to create or update the payroll tables.';
 
 try {
     $disbursementTableExists = $pdo->query("SHOW TABLES LIKE 'employee_payroll_disbursements'")->fetchColumn();
     if (!$disbursementTableExists) {
-        $payrollSetupMessage = 'Run database/create_employee_payroll_tables.sql in users_db to create or update the payroll tables.';
+        $payrollSetupMessage = 'Run database/new/setup_employee_payroll.sql in users_db to create or update the payroll tables.';
         throw new RuntimeException('Payroll disbursement tracking table is missing.');
     }
     $stmt = $pdo->prepare(
@@ -544,11 +554,19 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#FF6B35">
     <title>Payroll - <?php echo htmlspecialchars($schoolName, ENT_QUOTES, 'UTF-8'); ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
+        :root { --form-field-bg: #F0F4F9; }
         body { background: #F0F4F9; color: #202124; font-family: Arial, sans-serif; font-size: 14px; }
-        .payroll-card { background: #fff; border: 1px solid #e8eaed; border-radius: 12px; padding: 22px; margin-bottom: 18px; }
+        .payroll-card { background: transparent; border: 1px solid #e1e7ef; border-radius: 12px; box-shadow: none; padding: 20px; margin-bottom: 28px; }
+        .form-control, .form-select { background-color: #F0F4F9; }
+        #mainContent .form-control, #mainContent .form-select,
+        #mainContent input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+        #mainContent select, #mainContent textarea {
+            background-color: #F0F4F9 !important;
+        }
         .payroll-stat { font-size: 28px; font-weight: 600; color: #202124; }
         .payroll-label { color: #5f6368; font-size: 13px; }
         .table th, .table td { vertical-align: middle; }
@@ -594,7 +612,7 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
                     <form method="post" action="payroll" class="m-0">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['payroll_csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                         <input type="hidden" name="action" value="prepare_monthly_payroll">
-                        <button type="submit" class="btn btn-primary">Prepare this month’s payroll</button>
+                        <button type="submit" class="btn btn-primary">Prepare this monthâ€™s payroll</button>
                     </form>
                 <?php endif; ?>
             </section>
@@ -709,7 +727,7 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
                                 <div class="alert alert-info mb-0">
                                     <strong>M-Pesa B2C phone destination</strong>
                                     <div id="payrollSavedPhoneText" class="small mt-1"></div>
-                                    <div class="small mt-1">The employee’s saved phone number will be captured as the B2C destination.</div>
+                                    <div class="small mt-1">The employeeâ€™s saved phone number will be captured as the B2C destination.</div>
                                 </div>
                             </div>
                             <div class="col-6"><label class="form-label" for="payrollPaymentAmount">Amount to be paid (KES)</label><input class="form-control" id="payrollPaymentAmount" name="amount" type="number" min="1" step="1" required></div>
@@ -729,7 +747,7 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
                         <thead><tr><th>Employee</th><th>Pay timing</th><th>Rate</th><th>Dates</th><th>Status</th><th></th></tr></thead>
                         <tbody><?php foreach ($payrollPlans as $plan): ?><tr>
                             <td><?php echo htmlspecialchars($plan['full_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-                            <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $plan['pay_frequency'])) . ' · ' . str_replace('_', ' ', $plan['rate_basis']), ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $plan['pay_frequency'])) . ' Â· ' . str_replace('_', ' ', $plan['rate_basis']), ENT_QUOTES, 'UTF-8'); ?></td>
                             <td><?php echo htmlspecialchars($plan['currency'], ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$plan['rate_amount'], 2); ?></td>
                             <td><?php echo htmlspecialchars($plan['effective_from'] . ($plan['effective_to'] ? ' to ' . $plan['effective_to'] : ' onward'), ENT_QUOTES, 'UTF-8'); ?></td>
                             <td><?php echo htmlspecialchars(ucfirst($plan['status']), ENT_QUOTES, 'UTF-8'); ?></td>
@@ -781,7 +799,7 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
                                     <tr>
                                         <td><?php echo htmlspecialchars($period['full_name'], ENT_QUOTES, 'UTF-8'); ?><div class="small text-muted"><?php echo htmlspecialchars($period['employee_number'] ?? '', ENT_QUOTES, 'UTF-8'); ?></div></td>
                                         <td><?php echo htmlspecialchars(ucfirst($period['pay_frequency']), ENT_QUOTES, 'UTF-8'); ?></td>
-                                        <td><?php echo htmlspecialchars($period['period_start'] . ' – ' . $period['period_end'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td><?php echo htmlspecialchars($period['period_start'] . ' â€“ ' . $period['period_end'], ENT_QUOTES, 'UTF-8'); ?></td>
                                         <td>KES <?php echo number_format((float)$period['amount_due'], 2); ?></td>
                                         <td>KES <?php echo number_format((float)$period['amount_paid'], 2); ?></td>
                                         <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $period['status'])), ENT_QUOTES, 'UTF-8'); ?></td>
@@ -829,7 +847,7 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
                             <td><?php echo htmlspecialchars($payment['paid_on'], ENT_QUOTES, 'UTF-8'); ?></td>
                             <td>KES <?php echo number_format((float)$payment['amount'], 2); ?></td>
                             <td><?php echo htmlspecialchars(ucwords(str_replace('_', ' ', $payment['payment_method'])), ENT_QUOTES, 'UTF-8'); ?></td>
-                            <td><?php echo htmlspecialchars($paymentDestination !== '' ? $paymentDestination : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td><?php echo htmlspecialchars($paymentDestination !== '' ? $paymentDestination : 'â€”', ENT_QUOTES, 'UTF-8'); ?></td>
                             <td><form method="post" action="payroll" onsubmit="return confirm('Delete this payment record? The period balance will be recalculated.')"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['payroll_csrf_token'], ENT_QUOTES, 'UTF-8'); ?>"><input type="hidden" name="action" value="delete_payment"><input type="hidden" name="payment_id" value="<?php echo (int)$payment['id']; ?>"><button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form></td>
                         </tr><?php endforeach; ?></tbody>
                     </table></div>
@@ -921,7 +939,7 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
         const branch = selected ? (selected.dataset.bankBranch || '') : '';
         const accountName = selected ? (selected.dataset.accountName || '') : '';
         savedAccountText.textContent = accountNumber
-            ? [bankName, branch, accountName, accountNumber].filter(Boolean).join(' · ')
+            ? [bankName, branch, accountName, accountNumber].filter(Boolean).join(' Â· ')
             : 'No bank account is saved for this employee.';
         savedAccount.hidden = !useBank;
         savedPhoneText.textContent = phone || 'No phone number is saved for this employee.';
@@ -1034,9 +1052,9 @@ $payrollStatusUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']
         const feedback = document.getElementById('payrollPayFeedback');
         const originalText = button.textContent;
         button.disabled = true;
-        button.textContent = 'Sending…';
+        button.textContent = 'Sendingâ€¦';
         feedback.className = 'alert alert-info mb-0';
-        feedback.textContent = 'Submitting the M-Pesa payment request…';
+        feedback.textContent = 'Submitting the M-Pesa payment requestâ€¦';
         updatePayrollDialog('Initiating payment', 'Submitting the payroll payment to Safaricom M-Pesa. Please wait.', 'loading');
         try {
             const channel = paymentMethod.value === 'mpesa_b2b' ? 'b2b' : 'b2c';

@@ -173,7 +173,8 @@
         z-index: 1100;
     }
 
-    .profile-popover a {
+    .profile-popover a,
+    .profile-popover button {
         display: flex;
         align-items: center;
         gap: 12px;
@@ -183,10 +184,23 @@
         color: #3c4043;
         font-size: 14px;
         text-decoration: none;
+        font-family: inherit;
+        text-align: left;
     }
 
+    .profile-popover button {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+    }
+
+    .profile-popover .mobile-theme-toggle { display: none; }
+
     .profile-popover a:hover,
-    .profile-popover a:focus-visible {
+    .profile-popover a:focus-visible,
+    .profile-popover button:hover,
+    .profile-popover button:focus-visible {
         background: #f1f3f4;
         outline: none;
     }
@@ -202,6 +216,21 @@
         margin-top: 4px;
         padding-top: 4px;
     }
+
+    .dark-mode .header {
+        background: #1a1a1a !important;
+        border-color: #2a2a2a;
+    }
+
+    .dark-mode .profile-popover {
+        background: #2a2a2a;
+        border-color: #3a3a3a;
+    }
+
+    .dark-mode .profile-popover a,
+    .dark-mode .profile-popover button { color: #e8eaed; }
+    .dark-mode .profile-popover a:hover,
+    .dark-mode .profile-popover button:hover { background: #3a3a3a; }
 
     .material-symbols-outlined {
         font-size: 24px;
@@ -225,6 +254,7 @@ if (isset($pdo) && !empty($_SESSION['school_id'])) {
 }
 ?>
 
+<?php $school_header_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/schools/index.php')), '/') . '/index.php?route='; ?>
 <header class="header">
     <div class="header-left">
         <button class="menu-btn" type="button" onclick="toggleSidebar()" aria-label="Toggle sidebar">
@@ -233,16 +263,16 @@ if (isset($pdo) && !empty($_SESSION['school_id'])) {
         <?php require_once dirname(__DIR__) . '/../includes/logo.php'; ?>
     </div>
     <div class="header-right">
-        <a class="header-action" href="settings" aria-label="Settings" title="Settings">
+        <a class="header-action" href="<?php echo htmlspecialchars($school_header_route_base . 'settings', ENT_QUOTES, 'UTF-8'); ?>" aria-label="Settings" title="Settings">
             <span class="material-symbols-outlined" aria-hidden="true">settings</span>
         </a>
-        <a class="header-action header-messages-action" href="messages" aria-label="Messages<?php echo $school_sms_alert_count > 0 ? ', ' . $school_sms_alert_count . ' failed SMS' : ''; ?>" title="Messages<?php echo $school_sms_alert_count > 0 ? ' · ' . $school_sms_alert_count . ' failed SMS' : ''; ?>">
+        <a class="header-action header-messages-action" href="<?php echo htmlspecialchars($school_header_route_base . 'messages', ENT_QUOTES, 'UTF-8'); ?>" aria-label="Messages<?php echo $school_sms_alert_count > 0 ? ', ' . $school_sms_alert_count . ' failed SMS' : ''; ?>" title="Messages<?php echo $school_sms_alert_count > 0 ? ' · ' . $school_sms_alert_count . ' failed SMS' : ''; ?>">
             <span class="material-symbols-outlined" aria-hidden="true">notifications</span>
             <?php if ($school_sms_alert_count > 0): ?>
                 <span class="header-message-count" aria-hidden="true"><?php echo $school_sms_alert_count > 99 ? '99+' : $school_sms_alert_count; ?></span>
             <?php endif; ?>
         </a>
-        <a class="header-action" href="help" aria-label="Help" title="Help">
+        <a class="header-action" href="<?php echo htmlspecialchars($school_header_route_base . 'help', ENT_QUOTES, 'UTF-8'); ?>" aria-label="Help" title="Help">
             <span class="material-symbols-outlined" aria-hidden="true">help_outline</span>
         </a>
         <details class="profile-menu">
@@ -252,9 +282,12 @@ if (isset($pdo) && !empty($_SESSION['school_id'])) {
                 </span>
             </summary>
             <nav class="profile-popover" aria-label="School account">
-                <a href="profile"><span class="material-symbols-outlined" aria-hidden="true">person</span>Profile</a>
-                <a href="settings"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</a>
-                <a class="profile-logout" href="logout"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Log out</a>
+                <a href="<?php echo htmlspecialchars($school_header_route_base . 'profile', ENT_QUOTES, 'UTF-8'); ?>"><span class="material-symbols-outlined" aria-hidden="true">person</span>Profile</a>
+                <a href="<?php echo htmlspecialchars($school_header_route_base . 'settings', ENT_QUOTES, 'UTF-8'); ?>"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</a>
+                <button type="button" class="mobile-theme-toggle" onclick="toggleSchoolDarkMode()" aria-label="Toggle dark mode">
+                    <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>Dark mode
+                </button>
+                <a class="profile-logout" href="<?php echo htmlspecialchars($school_header_route_base . 'logout', ENT_QUOTES, 'UTF-8'); ?>"><span class="material-symbols-outlined" aria-hidden="true">logout</span>Log out</a>
             </nav>
         </details>
     </div>
@@ -393,7 +426,7 @@ if (isset($pdo) && !empty($_SESSION['school_id'])) {
     .modal .form-select {
         border: 1px solid var(--border-color, #dadce0) !important;
         border-radius: 8px !important;
-        background-color: var(--card-bg, #fff) !important;
+        background-color: var(--form-field-bg, var(--card-bg, #fff)) !important;
         color: var(--text-color, #202124) !important;
         box-shadow: none !important;
     }
@@ -570,4 +603,29 @@ if (isset($pdo) && !empty($_SESSION['school_id'])) {
             flex: 0 0 auto !important;
         }
     }
+
+    @media (max-width: 768px) {
+        .header-left { gap: 4px; }
+        .menu-btn { width: 40px; height: 40px; padding: 8px; }
+        .header-right { gap: 0; }
+        .header-action { width: 32px; height: 36px; }
+        .profile-menu > summary { width: 36px; height: 36px; }
+        .profile-popover .mobile-theme-toggle { display: flex; }
+    }
 </style>
+
+<script>
+    function toggleSchoolDarkMode() {
+        document.body.classList.toggle('dark-mode');
+        const darkModeEnabled = document.body.classList.contains('dark-mode');
+        localStorage.setItem('darkMode', darkModeEnabled ? 'true' : 'false');
+        const themeIcon = document.querySelector('.mobile-theme-toggle .material-symbols-outlined');
+        if (themeIcon) themeIcon.textContent = darkModeEnabled ? 'light_mode' : 'dark_mode';
+    }
+
+    if (localStorage.getItem('darkMode') === 'true') {
+        document.body.classList.add('dark-mode');
+        const themeIcon = document.querySelector('.mobile-theme-toggle .material-symbols-outlined');
+        if (themeIcon) themeIcon.textContent = 'light_mode';
+    }
+</script>

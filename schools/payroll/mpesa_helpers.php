@@ -97,7 +97,9 @@ function payrollMpesaRequest(string $url, string $token, array $payload): array
 function payrollMpesaInitiate(string $method): void
 {
     global $pdo;
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_SESSION['school_id'], $_SESSION['school_token'])) {
+    $hasSchoolLogin = isset($_SESSION['school_id'], $_SESSION['school_token']);
+    $hasFinanceLogin = isset($_SESSION['school_id'], $_SESSION['finance_manager_id']);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || (!$hasSchoolLogin && !$hasFinanceLogin)) {
         payrollMpesaRespond(['success' => false, 'message' => 'Unauthorized payroll payment request.'], 403);
     }
     $csrf = $_POST['csrf_token'] ?? '';
@@ -119,7 +121,7 @@ function payrollMpesaInitiate(string $method): void
             'success' => false,
             'message' => 'Payroll payment columns are missing from database ' . $activeDatabase . ': '
                 . implode(', ', $missingDestinationColumns)
-                . '. Run database/create_employee_payroll_tables.sql in users_db before sending payroll payments.'
+                . '. Run database/new/setup_employee_payroll.sql in users_db before sending payroll payments.'
         ], 409);
     }
     $periodId = filter_var($_POST['period_id'] ?? null, FILTER_VALIDATE_INT);
