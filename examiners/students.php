@@ -200,8 +200,35 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-students-page .main-content .card,
+        body.examiner-students-page .main-content .card :not(button):not(.badge),
+        body.examiner-students-page .main-content #studentStats > div,
+        body.examiner-students-page .main-content .table-responsive,
+        body.examiner-students-page .main-content table,
+        body.examiner-students-page .main-content thead,
+        body.examiner-students-page .main-content tbody,
+        body.examiner-students-page .main-content tr,
+        body.examiner-students-page .main-content th,
+        body.examiner-students-page .main-content td,
+        body.examiner-students-page .main-content input,
+        body.examiner-students-page .main-content select,
+        body.examiner-students-page .main-content textarea {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-students-page .main-content .card,
+        body.examiner-students-page .main-content #studentStats > div,
+        body.examiner-students-page .main-content table,
+        body.examiner-students-page .main-content th,
+        body.examiner-students-page .main-content td,
+        body.examiner-students-page .main-content input,
+        body.examiner-students-page .main-content select,
+        body.examiner-students-page .main-content textarea {
+            border-color: #dadce0 !important;
+        }
+    </style>
 </head>
-<body>
+<body class="examiner-students-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -294,13 +321,17 @@ try {
         // Load students
         async function loadStudents() {
             try {
-                const response = await fetch('../schools/api/students.php');
+                const response = await fetch('api/students.php');
                 const data = await response.json();
                 if (data.success) {
                     const tbody = document.getElementById('studentsTable');
+                    if (!Array.isArray(data.data) || data.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" class="text-center">No students found for this school.</td></tr>';
+                        return;
+                    }
                     tbody.innerHTML = data.data.map(student => {
                         return `
-                        <tr>
+                        <tr data-class-id="${student.class_id || ''}" data-stream-id="${student.stream_id || ''}">
                             <td>${student.admission_number}</td>
                             <td>${student.first_name} ${student.last_name}</td>
                             <td>${student.gender}</td>
@@ -309,21 +340,25 @@ try {
                             <td><span class="badge badge-${student.status}">${student.status}</span></td>
                         </tr>
                     `}).join('');
+                } else {
+                    document.getElementById('studentsTable').innerHTML = `<tr><td colspan="6" class="text-center">${data.error || 'Could not load students.'}</td></tr>`;
                 }
             } catch (error) {
                 console.error('Error loading students:', error);
-                document.getElementById('studentsTable').innerHTML = '<tr><td colspan="6" class="text-center">Error loading students</td></tr>';
+                document.getElementById('studentsTable').innerHTML = '<tr><td colspan="6" class="text-center">Could not load student records. Please refresh and try again.</td></tr>';
             }
         }
         
         // Load dropdowns
         async function loadDropdowns() {
             try {
-                const classesRes = await fetch('../schools/api/classes.php');
-                const classesData = await classesRes.json();
-                if (classesData.success) {
-                    const options = classesData.data.map(c => `<option value="${c.id}">${c.class_name} (${c.class_level})</option>`).join('');
-                    document.getElementById('filterClass').innerHTML = '<option value="">All Classes</option>' + options;
+                const response = await fetch('api/students.php');
+                const data = await response.json();
+                if (data.success) {
+                    const classes = data.classes || [];
+                    document.getElementById('filterClass').innerHTML = '<option value="">All Classes</option>' + classes.map(cls => `<option value="${cls.id}">${cls.class_name}${cls.class_level ? ` (${cls.class_level})` : ''}</option>`).join('');
+                    const streamOptions = (data.streams || []).map(stream => `<option value="${stream.id}" data-class-id="${stream.class_id}">${stream.class_name} · ${stream.stream_name}</option>`).join('');
+                    document.getElementById('filterStream').innerHTML = '<option value="">All Streams</option>' + streamOptions;
                 }
             } catch (error) {
                 console.error('Error loading dropdowns:', error);
@@ -335,10 +370,11 @@ try {
             const classId = this.value;
             if (classId) {
                 try {
-                    const response = await fetch(`../schools/api/streams.php?class_id=${classId}`);
+                    const response = await fetch('api/students.php');
                     const data = await response.json();
                     if (data.success) {
-                        const options = data.data.map(s => `<option value="${s.id}">${s.stream_name}</option>`).join('');
+                        const streams = (data.streams || []).filter(stream => String(stream.class_id) === String(classId));
+                        const options = streams.map(stream => `<option value="${stream.id}">${stream.stream_name}</option>`).join('');
                         document.getElementById('filterStream').innerHTML = '<option value="">All Streams</option>' + options;
                     }
                 } catch (error) {
@@ -365,15 +401,15 @@ try {
                 const admission = cells[0].textContent.toLowerCase();
                 const name = cells[1].textContent.toLowerCase();
                 const rowGender = cells[2].textContent;
-                const rowClass = cells[3].textContent;
-                const rowStream = cells[4].textContent;
+                const rowClass = row.dataset.classId || '';
+                const rowStream = row.dataset.streamId || '';
                 const rowStatus = cells[5].textContent.toLowerCase();
                 
                 const matchesSearch = admission.includes(search) || name.includes(search);
                 const matchesGender = !gender || rowGender === gender;
                 const matchesStatus = !status || rowStatus.includes(status.toLowerCase());
-                const matchesClass = !classId || rowClass.includes(classId);
-                const matchesStream = !streamId || rowStream.includes(streamId);
+                const matchesClass = !classId || rowClass === classId;
+                const matchesStream = !streamId || rowStream === streamId;
                 
                 row.style.display = (matchesSearch && matchesGender && matchesStatus && matchesClass && matchesStream) ? '' : 'none';
             });

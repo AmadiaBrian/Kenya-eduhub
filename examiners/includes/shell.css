@@ -4,9 +4,18 @@
     --header-height: 64px;
 }
 
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
 body {
+    margin: 0;
     background: #F0F4F9 !important;
     color: #202124;
+    font-family: 'Google Sans', 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-size: 14px;
 }
 
 .header {
@@ -23,12 +32,12 @@ body {
 }
 
 .header-left { display: flex; align-items: center; flex: 1 1 auto; gap: 12px; min-width: 0; }
-.header-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.header-right { margin-left: auto; display: flex; align-items: center; gap: 0; flex: 0 0 auto; }
 
 .header-action {
     position: relative;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -38,6 +47,25 @@ body {
     text-decoration: none;
 }
 .header-action:hover, .header-action:focus-visible { background: #e8eaed; color: #202124; }
+.examiner-notification-link { overflow: visible; }
+.examiner-notification-badge {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #F0F4F9;
+    border-radius: 10px;
+    background: #d93025;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+}
 
 .profile-menu { position: relative; }
 .profile-menu > summary { display: flex; cursor: pointer; list-style: none; border-radius: 50%; }
@@ -144,6 +172,13 @@ body {
     padding: 12px 0 24px;
 }
 
+.sidebar-account {
+    margin-top: 8px;
+    border-top: 1px solid #dadce0;
+}
+.sidebar-account .sidebar-logout { color: #c5221f; }
+.sidebar-account .sidebar-logout:hover { background: #fce8e6; color: #a50e0e; }
+
 .sidebar-dashboard { margin-bottom: 8px; }
 .sidebar-group { position: relative; margin: 0 0 4px; padding-top: 8px; }
 .sidebar-group::before {
@@ -197,6 +232,35 @@ body {
 .nav-link:hover { background: #e8eaed; color: #202124; }
 .nav-link.active { background: #d3e3fd; color: #0842a0; font-weight: 500; }
 .nav-link > i { flex: 0 0 24px; margin-right: 20px; color: inherit; font-size: 18px; text-align: center; }
+
+.examiner-table-actions,
+.table-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+.examiner-actions-cell,
+.action-cell { min-width: 76px; white-space: nowrap; }
+.examiner-icon-action {
+    width: 34px;
+    height: 34px;
+    padding: 0 !important;
+    display: inline-flex;
+    flex: 0 0 34px;
+    align-items: center;
+    justify-content: center;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: transparent !important;
+    color: #5f6368 !important;
+    box-shadow: none !important;
+    text-decoration: none;
+}
+.examiner-icon-action:hover,
+.examiner-icon-action:focus-visible { background: #e8eaed !important; color: #1a73e8 !important; }
+.examiner-icon-action[aria-label*="Delete"]:hover { color: #c5221f !important; }
 
 .main-content {
     margin-left: var(--sidebar-width);
@@ -263,6 +327,116 @@ body.examiner-subjects-page .main-content .modal-body {
 
 body.examiner-subjects-page .main-content .card,
 body.examiner-subjects-page .main-content .modal-content {
+    border-color: #dadce0 !important;
+}
+
+body.examiner-results-page .main-content .card,
+body.examiner-results-page .main-content .card-header,
+body.examiner-results-page .main-content .card-body,
+body.examiner-results-page .main-content input,
+body.examiner-results-page .main-content select,
+body.examiner-results-page .main-content textarea,
+body.examiner-results-page .main-content .form-control {
+    background: #F0F4F9 !important;
+    box-shadow: none !important;
+}
+
+body.examiner-results-page .main-content .card {
+    border: 1px solid #dadce0 !important;
+}
+
+body.examiner-students-page .main-content .card,
+body.examiner-students-page .main-content .card-header,
+body.examiner-students-page .main-content .card-body,
+body.examiner-students-page .main-content input,
+body.examiner-students-page .main-content select,
+body.examiner-students-page .main-content textarea,
+body.examiner-students-page .main-content .form-control,
+body.examiner-students-page .main-content .table,
+body.examiner-students-page .main-content .table thead,
+body.examiner-students-page .main-content .table tbody,
+body.examiner-students-page .main-content .table tr,
+body.examiner-students-page .main-content .table th,
+body.examiner-students-page .main-content .table td {
+    background-color: #F0F4F9 !important;
+}
+
+body.examiner-students-page .main-content .card,
+body.examiner-students-page .main-content .table,
+body.examiner-students-page .main-content .table th,
+body.examiner-students-page .main-content .table td {
+    border-color: #dadce0 !important;
+}
+
+body.examiner-students-page .main-content .table tbody tr:hover > * {
+    background-color: #e8eaed !important;
+}
+
+body.examiner-students-page .main-content input,
+body.examiner-students-page .main-content select,
+body.examiner-students-page .main-content textarea,
+body.examiner-students-page .main-content .form-control {
+    border: 1px solid #c7cdd4 !important;
+}
+
+body.examiner-students-page .main-content input:focus,
+body.examiner-students-page .main-content select:focus,
+body.examiner-students-page .main-content textarea:focus,
+body.examiner-students-page .main-content .form-control:focus {
+    border-color: #1a73e8 !important;
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, .14) !important;
+}
+
+body.examiner-timetable-page .main-content .card,
+body.examiner-timetable-page .main-content .card-header,
+body.examiner-timetable-page .main-content .card-body,
+body.examiner-timetable-page .main-content input,
+body.examiner-timetable-page .main-content select,
+body.examiner-timetable-page .main-content textarea,
+body.examiner-timetable-page .main-content .form-control,
+body.examiner-timetable-page .main-content .table,
+body.examiner-timetable-page .main-content .table thead,
+body.examiner-timetable-page .main-content .table tbody,
+body.examiner-timetable-page .main-content .table tr,
+body.examiner-timetable-page .main-content .table th,
+body.examiner-timetable-page .main-content .table td,
+body.examiner-timetable-page .main-content [style*="background: #f8f9fa"] {
+    background-color: #F0F4F9 !important;
+}
+
+body.examiner-timetable-page .main-content .card,
+body.examiner-timetable-page .main-content .table,
+body.examiner-timetable-page .main-content .table th,
+body.examiner-timetable-page .main-content .table td,
+body.examiner-timetable-page .main-content input,
+body.examiner-timetable-page .main-content select,
+body.examiner-timetable-page .main-content textarea,
+body.examiner-timetable-page .main-content .form-control {
+    border-color: #dadce0 !important;
+}
+
+body.examiner-timetable-page .main-content .table tbody tr:hover > * {
+    background-color: #e8eaed !important;
+}
+
+body.examiner-timetable-page .main-content .card,
+body.examiner-timetable-page .main-content .card *:not(button):not(.badge),
+body.examiner-timetable-page .main-content .table-responsive {
+    background-color: #F0F4F9 !important;
+}
+
+body.examiner-results-page .main-content .results-filter-card,
+body.examiner-results-page .main-content .results-filter-card > *,
+body.examiner-results-page .main-content .results-filter-card .row,
+body.examiner-results-page .main-content .results-filter-card [class*="col-"] {
+    background-color: #F0F4F9 !important;
+}
+
+body.examiner-results-page .main-content .results-filter-card input,
+body.examiner-results-page .main-content .results-filter-card select,
+body.examiner-results-page .main-content .results-filter-card textarea,
+body.examiner-results-page .main-content .results-filter-card .form-control {
+    background-color: #F0F4F9 !important;
     border-color: #dadce0 !important;
 }
 
@@ -426,9 +600,54 @@ body.examiner-attendance-page .main-content .table tbody tr:hover > * {
 @media (max-width: 768px) {
     .header { padding: 0 12px; }
     .header-left { gap: 8px; }
-    .header-right { gap: 2px; }
-    .header-action { width: 36px; height: 36px; font-size: 16px; }
+    .header-right { gap: 0; }
+    .header-action { width: 28px; height: 32px; font-size: 15px; }
     .sidebar, .sidebar.collapsed { transform: translateX(-100%); }
     .sidebar.show { transform: translateX(0); }
     .main-content, .main-content.expanded { margin-left: 0; padding: 16px; }
 }
+
+/* Keep Examiners page sections on the shared page background. */
+.main-content .card,
+.main-content .card-header,
+.main-content .card-body,
+.main-content .content-card,
+.main-content .panel,
+.main-content .modal-content,
+.main-content .modal-header,
+.main-content .modal-body,
+.main-content .stat-card,
+.main-content .dashboard-status-card,
+.main-content .message-list,
+.main-content .message-item,
+.main-content section,
+.main-content input,
+.main-content select,
+.main-content textarea,
+.main-content .form-control,
+.main-content .table,
+.main-content .table thead,
+.main-content .table tbody,
+.main-content .table tr,
+.main-content .table th,
+.main-content .table td {
+    background-color: #F0F4F9 !important;
+}
+
+.main-content .card,
+.main-content .content-card,
+.main-content .panel,
+.main-content .modal-content,
+.main-content .message-list,
+.main-content .table,
+.main-content .table th,
+.main-content .table td,
+.main-content input,
+.main-content select,
+.main-content textarea,
+.main-content .form-control {
+    border-color: #dadce0 !important;
+}
+
+.main-content .profile-popover { background: #F0F4F9 !important; }
+.main-content .dashboard-status-card { box-shadow: none !important; }

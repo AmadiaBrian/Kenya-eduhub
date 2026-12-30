@@ -29,7 +29,8 @@ $parent_sidebar_groups = [
     [
         'label' => 'Account',
         'links' => [
-            ['page' => 'profile', 'href' => 'profile', 'icon' => 'person', 'label' => 'Profile']
+            ['page' => 'profile', 'href' => 'profile', 'icon' => 'person', 'label' => 'Profile'],
+            ['page' => 'help', 'href' => 'help', 'icon' => 'help_outline', 'label' => 'Support']
         ]
     ]
 ];

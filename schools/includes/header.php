@@ -254,7 +254,7 @@ if (isset($pdo) && !empty($_SESSION['school_id'])) {
 }
 ?>
 
-<?php $school_header_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/schools/index.php')), '/') . '/index.php?route='; ?>
+<?php $school_header_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/schools/index.php')), '/') . '/'; ?>
 <header class="header">
     <div class="header-left">
         <button class="menu-btn" type="button" onclick="toggleSidebar()" aria-label="Toggle sidebar">

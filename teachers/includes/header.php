@@ -51,6 +51,26 @@
         gap: 16px;
     }
 
+    .teacher-support-action {
+        width: 40px;
+        height: 40px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        color: #5f6368;
+        text-decoration: none;
+        transition: background .2s, color .2s;
+    }
+
+    .teacher-support-action:hover,
+    .teacher-support-action:focus-visible {
+        background: #e8eaed;
+        color: #202124;
+    }
+
+    .teacher-support-action .material-symbols-outlined { font-size: 22px; }
+
     .user-avatar {
         width: 40px;
         height: 40px;
@@ -73,6 +93,9 @@
         <?php require_once dirname(__DIR__) . '/../includes/logo.php'; ?>
     </div>
     <div class="header-right">
+        <a class="teacher-support-action" href="help" aria-label="Support guide" title="Support guide">
+            <span class="material-symbols-outlined" aria-hidden="true">help_outline</span>
+        </a>
         <div class="user-avatar">
             <?php echo strtoupper(substr($teacher_name ?? 'T', 0, 1)); ?>
         </div>

@@ -287,8 +287,52 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-calendar-page .main-content .card,
+        body.examiner-calendar-page .main-content .card :not(button):not(.badge),
+        body.examiner-calendar-page .main-content .table-responsive,
+        body.examiner-calendar-page .main-content table,
+        body.examiner-calendar-page .main-content tbody,
+        body.examiner-calendar-page .main-content tr,
+        body.examiner-calendar-page .main-content td,
+        body.examiner-calendar-page .main-content input,
+        body.examiner-calendar-page .main-content select,
+        body.examiner-calendar-page .main-content textarea {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-calendar-page .main-content .card,
+        body.examiner-calendar-page .main-content table,
+        body.examiner-calendar-page .main-content th,
+        body.examiner-calendar-page .main-content td,
+        body.examiner-calendar-page .main-content input,
+        body.examiner-calendar-page .main-content select,
+        body.examiner-calendar-page .main-content textarea {
+            border-color: #dadce0 !important;
+        }
+        body.examiner-calendar-page .main-content table {
+            width: max-content;
+            min-width: 100%;
+            table-layout: auto;
+        }
+        body.examiner-calendar-page .main-content th {
+            white-space: nowrap;
+            background-color: #e8eaed !important;
+            color: #3c4043 !important;
+        }
+        body.examiner-calendar-page .main-content tbody tr:hover > td { background-color: #e8eaed !important; }
+        body.examiner-calendar-page .main-content .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        body.examiner-calendar-page .main-content .card.school-session-card,
+        body.examiner-calendar-page .main-content .card.school-session-card :not(button):not(.badge),
+        body.examiner-calendar-page .main-content .card.school-session-card .status-badge {
+            background: #ff6b35 !important;
+            background-color: #ff6b35 !important;
+            border-color: #ff6b35 !important;
+            color: #fff !important;
+        }
+        body.examiner-calendar-page .main-content .card.school-session-card * { color: #fff !important; }
+    </style>
 </head>
-<body>
+<body class="examiner-calendar-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -297,7 +341,7 @@ try {
             <h1 class="page-title">Academic Calendar (View Only)</h1>
             
             <!-- Current Status Card -->
-            <div class="card">
+            <div class="card school-session-card">
                 <div class="card-header">
                     <i class="fas fa-info-circle me-2"></i>Current School Status
                 </div>

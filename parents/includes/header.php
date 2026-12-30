@@ -58,7 +58,7 @@ if (isset($pdo, $_SESSION['parent_id'])) {
                 <span class="parent-message-count" aria-hidden="true"><?php echo $parent_message_count > 99 ? '99+' : $parent_message_count; ?></span>
             <?php endif; ?>
         </a>
-        <a class="parent-messages-action" href="mailto:otienobrian029@gmail.com" aria-label="Help and support" title="Help and support">
+        <a class="parent-messages-action" href="help" aria-label="Support guide" title="Support guide">
             <span class="material-symbols-outlined" aria-hidden="true">help_outline</span>
         </a>
         <details class="parent-profile-menu">

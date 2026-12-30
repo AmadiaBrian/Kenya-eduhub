@@ -133,6 +133,25 @@ try {
 if (empty($terms)) {
     $terms = ['Term 1', 'Term 2', 'Term 3'];
 }
+
+// Use the school's actual student enrollment years for the Results year filter.
+$result_years = [];
+try {
+    $stmt = $pdo->prepare("SELECT DISTINCT ay.year
+                           FROM academic_years ay
+                           WHERE ay.school_id = ?
+                             AND EXISTS (
+                                 SELECT 1
+                                 FROM student_enrollments se
+                                 WHERE se.school_id = ay.school_id
+                                   AND se.academic_year_id = ay.id
+                             )
+                           ORDER BY ay.year DESC");
+    $stmt->execute([$school_id]);
+    $result_years = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+} catch (PDOException $e) {
+    error_log('Failed to fetch result years: ' . $e->getMessage());
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -460,7 +479,7 @@ if (empty($terms)) {
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
 </head>
-<body>
+<body class="examiner-results-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -468,11 +487,11 @@ if (empty($terms)) {
         <div class="container-fluid">
             <h1 class="page-title">Student Results</h1>
             
-            <div class="card">
-                <div class="card-header">
+            <div class="card results-filter-card" style="background-color: #F0F4F9 !important;">
+                <div class="card-header" style="background-color: #F0F4F9 !important;">
                     <i class="fas fa-filter me-2"></i>Filter Results
                 </div>
-                <div class="card-body">
+                <div class="card-body" style="background-color: #F0F4F9 !important;">
                     <div class="row g-3">
                         <div class="col-md-3">
                             <label class="form-label">Class</label>
@@ -509,11 +528,9 @@ if (empty($terms)) {
                             <label class="form-label">Year</label>
                             <select class="form-control" id="yearFilter">
                                 <option value="">All Years</option>
-                                <?php 
-                                $current_year = date('Y');
-                                for ($y = $current_year; $y >= $current_year - 5; $y--): ?>
-                                    <option value="<?php echo $y; ?>"><?php echo $y; ?></option>
-                                <?php endfor; ?>
+                                <?php foreach ($result_years as $result_year) { ?>
+                                    <option value="<?php echo $result_year; ?>"><?php echo $result_year; ?></option>
+                                <?php } ?>
                             </select>
                         </div>
                     </div>
@@ -798,7 +815,7 @@ if (empty($terms)) {
                 if (classFilter && record.class_name !== classFilter) return false;
                 if (streamFilter && record.stream_name !== streamFilter) return false;
                 if (termFilter && record.term !== termFilter) return false;
-                if (yearFilter && record.year !== yearFilter) return false;
+                if (yearFilter && String(record.year) !== yearFilter) return false;
                 if (examTypeFilter && record.exam_type_name !== examTypeFilter) return false;
                 return true;
             });

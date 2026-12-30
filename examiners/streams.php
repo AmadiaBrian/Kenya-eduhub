@@ -267,8 +267,29 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-streams-page .main-content .card,
+        body.examiner-streams-page .main-content .card :not(button):not(.badge),
+        body.examiner-streams-page .main-content #streamStats > div,
+        body.examiner-streams-page .main-content .table-responsive,
+        body.examiner-streams-page .main-content table,
+        body.examiner-streams-page .main-content thead,
+        body.examiner-streams-page .main-content tbody,
+        body.examiner-streams-page .main-content tr,
+        body.examiner-streams-page .main-content th,
+        body.examiner-streams-page .main-content td {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-streams-page .main-content .card,
+        body.examiner-streams-page .main-content #streamStats > div,
+        body.examiner-streams-page .main-content table,
+        body.examiner-streams-page .main-content th,
+        body.examiner-streams-page .main-content td {
+            border-color: #dadce0 !important;
+        }
+    </style>
 </head>
-<body>
+<body class="examiner-streams-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 

@@ -15,6 +15,7 @@ $allowed_routes = [
     'messages',
     'profile',
     'settings',
+    'help',
     'maintenance'
 ];
 
@@ -88,6 +89,8 @@ if ($route === 'dashboard') {
     require __DIR__ . '/messages.php';
 } elseif ($route === 'settings') {
     require __DIR__ . '/settings.php';
+} elseif ($route === 'help') {
+    require __DIR__ . '/help.php';
 } elseif ($route === 'maintenance') {
     require __DIR__ . '/maintenance.php';
 } else {

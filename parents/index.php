@@ -10,6 +10,7 @@ $allowed_routes = [
     'login',
     'logout',
     'dashboard',
+    'help',
     'messages',
     'profile',
     'attendance',

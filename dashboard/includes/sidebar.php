@@ -44,6 +44,9 @@ $dashboardCurrentPage = $current_page ?? '';
             <a class="nav-link dashboard-sidebar-link <?php echo $dashboardCurrentPage === 'settings' ? 'active' : ''; ?>" href="settings" <?php echo $dashboardCurrentPage === 'settings' ? 'aria-current="page"' : ''; ?>>
                 <span class="material-symbols-outlined dashboard-sidebar-icon" aria-hidden="true">settings</span>Settings
             </a>
+            <a class="nav-link dashboard-sidebar-link <?php echo $dashboardCurrentPage === 'help' ? 'active' : ''; ?>" href="help" <?php echo $dashboardCurrentPage === 'help' ? 'aria-current="page"' : ''; ?>>
+                <span class="material-symbols-outlined dashboard-sidebar-icon" aria-hidden="true">help_outline</span>Support
+            </a>
         </nav>
     </section>
 

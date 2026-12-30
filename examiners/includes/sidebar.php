@@ -1,5 +1,5 @@
 <?php
-$examinerActivePage = basename($_SERVER['SCRIPT_NAME'] ?? '', '.php');
+$examinerActivePage = (string) ($_GET['route'] ?? basename($_SERVER['SCRIPT_NAME'] ?? '', '.php'));
 $examinerNavigationGroups = [
     'Main' => [
         ['dashboard', 'Dashboard', 'fa-home'],
@@ -50,6 +50,20 @@ $examinerNavigationGroups = [
             </details>
         <?php endif; ?>
     <?php endforeach; ?>
+    <div class="sidebar-section sidebar-account">
+        <a class="nav-link" href="profile">
+            <i class="fas fa-user" aria-hidden="true"></i>Profile
+        </a>
+        <a class="nav-link" href="settings">
+            <i class="fas fa-gear" aria-hidden="true"></i>Settings
+        </a>
+        <a class="nav-link<?php echo $examinerActivePage === 'help' ? ' active' : ''; ?>" href="help"<?php echo $examinerActivePage === 'help' ? ' aria-current="page"' : ''; ?>>
+            <i class="fas fa-circle-question" aria-hidden="true"></i>Support
+        </a>
+        <a class="nav-link sidebar-logout" href="logout">
+            <i class="fas fa-right-from-bracket" aria-hidden="true"></i>Log out
+        </a>
+    </div>
 </aside>
 
 <script>

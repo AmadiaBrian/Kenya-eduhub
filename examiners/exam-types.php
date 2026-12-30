@@ -384,8 +384,47 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-exam-types-page .main-content .card,
+        body.examiner-exam-types-page .main-content .card :not(button):not(.badge),
+        body.examiner-exam-types-page .main-content .table-responsive,
+        body.examiner-exam-types-page .main-content table,
+        body.examiner-exam-types-page .main-content tbody,
+        body.examiner-exam-types-page .main-content tr,
+        body.examiner-exam-types-page .main-content td,
+        body.examiner-exam-types-page .main-content input,
+        body.examiner-exam-types-page .main-content select,
+        body.examiner-exam-types-page .main-content textarea,
+        body.examiner-exam-types-page .modal-content,
+        body.examiner-exam-types-page .modal-header,
+        body.examiner-exam-types-page .modal-body {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-exam-types-page .main-content .card,
+        body.examiner-exam-types-page .main-content table,
+        body.examiner-exam-types-page .main-content th,
+        body.examiner-exam-types-page .main-content td,
+        body.examiner-exam-types-page .main-content input,
+        body.examiner-exam-types-page .main-content select,
+        body.examiner-exam-types-page .main-content textarea,
+        body.examiner-exam-types-page .modal-content {
+            border-color: #dadce0 !important;
+        }
+        body.examiner-exam-types-page .main-content table {
+            width: max-content;
+            min-width: 100%;
+            table-layout: auto;
+        }
+        body.examiner-exam-types-page .main-content th {
+            white-space: nowrap;
+            background-color: #e8eaed !important;
+            color: #3c4043 !important;
+        }
+        body.examiner-exam-types-page .main-content tbody tr:hover > td { background-color: #e8eaed !important; }
+        body.examiner-exam-types-page .main-content .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    </style>
 </head>
-<body>
+<body class="examiner-exam-types-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -472,13 +511,15 @@ try {
                                                 <span class="badge badge-archived">Inactive</span>
                                             <?php endif; ?>
                                         </td>
-                                        <td>
-                                            <button class="btn btn-sm btn-action" onclick="editExamType(<?php echo $exam_type['id']; ?>, '<?php echo htmlspecialchars($exam_type['exam_type_name']); ?>', '<?php echo htmlspecialchars($exam_type['exam_type_code']); ?>', '<?php echo htmlspecialchars($exam_type['description']); ?>')">
-                                                <i class="fas fa-edit"></i>
+                                        <td class="examiner-actions-cell">
+                                            <div class="examiner-table-actions">
+                                            <button type="button" class="btn btn-sm examiner-icon-action" title="Edit exam type" aria-label="Edit exam type" onclick="editExamType(<?php echo $exam_type['id']; ?>, '<?php echo htmlspecialchars($exam_type['exam_type_name']); ?>', '<?php echo htmlspecialchars($exam_type['exam_type_code']); ?>', '<?php echo htmlspecialchars($exam_type['description']); ?>')">
+                                                <i class="fas fa-pen" aria-hidden="true"></i>
                                             </button>
-                                            <button class="btn btn-sm btn-action" onclick="openDeleteModal(<?php echo $exam_type['id']; ?>)">
-                                                <i class="fas fa-trash"></i>
+                                            <button type="button" class="btn btn-sm examiner-icon-action" title="Delete exam type" aria-label="Delete exam type" onclick="openDeleteModal(<?php echo $exam_type['id']; ?>)">
+                                                <i class="fas fa-trash" aria-hidden="true"></i>
                                             </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>

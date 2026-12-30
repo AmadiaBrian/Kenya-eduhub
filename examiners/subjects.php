@@ -452,10 +452,10 @@ try {
                                             <td><?php echo $category['is_compulsory'] ? 'Yes' : 'No'; ?></td>
                                             <td class="action-cell">
                                                 <div class="table-actions">
-                                                    <button type="button" class="btn btn-sm btn-action" title="Edit category" aria-label="Edit category" onclick="editCategory(<?php echo $category['id']; ?>, '<?php echo htmlspecialchars($category['category_name']); ?>', '<?php echo htmlspecialchars($category['category_code']); ?>', <?php echo $category['is_compulsory']; ?>)">
+                                                    <button type="button" class="btn btn-sm examiner-icon-action" title="Edit category" aria-label="Edit category" onclick="editCategory(<?php echo $category['id']; ?>, '<?php echo htmlspecialchars($category['category_name']); ?>', '<?php echo htmlspecialchars($category['category_code']); ?>', <?php echo $category['is_compulsory']; ?>)">
                                                         <i class="fas fa-pen" aria-hidden="true"></i>
                                                     </button>
-                                                    <a href="subjects?delete_category=1&category_id=<?php echo $category['id']; ?>" class="btn btn-sm btn-action" title="Delete category" aria-label="Delete category" onclick="return confirm('Are you sure you want to delete this category?')">
+                                                    <a href="subjects?delete_category=1&category_id=<?php echo $category['id']; ?>" class="btn btn-sm examiner-icon-action" title="Delete category" aria-label="Delete category" onclick="return confirm('Are you sure you want to delete this category?')">
                                                         <i class="fas fa-trash" aria-hidden="true"></i>
                                                     </a>
                                                 </div>
@@ -704,10 +704,10 @@ try {
                             </td>
                             <td class="action-cell">
                                 <div class="table-actions">
-                                    <button type="button" class="btn btn-sm btn-action" title="Edit subject" aria-label="Edit subject" onclick="editSubject(${subject.id})">
+                                    <button type="button" class="btn btn-sm examiner-icon-action" title="Edit subject" aria-label="Edit subject" onclick="editSubject(${subject.id})">
                                         <i class="fas fa-pen" aria-hidden="true"></i>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-action" title="Delete subject" aria-label="Delete subject" onclick="deleteSubject(${subject.id})">
+                                    <button type="button" class="btn btn-sm examiner-icon-action" title="Delete subject" aria-label="Delete subject" onclick="deleteSubject(${subject.id})">
                                         <i class="fas fa-trash" aria-hidden="true"></i>
                                     </button>
                                 </div>

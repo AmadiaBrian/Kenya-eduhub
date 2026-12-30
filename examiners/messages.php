@@ -4,9 +4,10 @@ $examinerMessageLoadFailed = false;
 $examinerFinancialPattern = '/\b(fee|fees|balance|invoice|payment|paid|payroll|salary|financial|mpesa|m-pesa)\b/i';
 
 try {
-    $stmt = $pdo->prepare("SELECT recipient_name, recipient_type, message, message_type, status, sent_at
+    $stmt = $pdo->prepare("SELECT id, recipient_name, recipient_type, message, message_type, status, sent_at
         FROM sms_logs
         WHERE school_id = ?
+          AND LOWER(COALESCE(message_type, '')) <> 'custom'
           AND LOWER(COALESCE(message_type, '')) NOT REGEXP 'fee|payment|invoice|payroll|balance|financial|salary'
         ORDER BY sent_at DESC
         LIMIT 300");
@@ -21,6 +22,19 @@ try {
     $examinerMessageLoadFailed = true;
     error_log('Failed to load examiner education messages: ' . $e->getMessage());
 }
+
+// Opening this examiner's inbox marks the education messages currently shown as read.
+if (!$examinerMessageLoadFailed && $examinerMessages) {
+    $latestVisibleMessageId = max(array_map(static fn($row) => (int) ($row['id'] ?? 0), $examinerMessages));
+    if ($latestVisibleMessageId > 0) {
+        try {
+            $readStateStmt = $pdo->prepare('INSERT INTO examiner_message_read_state (examiner_id, last_seen_sms_log_id, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE last_seen_sms_log_id = GREATEST(last_seen_sms_log_id, VALUES(last_seen_sms_log_id)), updated_at = CURRENT_TIMESTAMP');
+            $readStateStmt->execute([(int) ($_SESSION['examiner_id'] ?? 0), $latestVisibleMessageId]);
+        } catch (Throwable $e) {
+            error_log('Failed to mark examiner messages read: ' . $e->getMessage());
+        }
+    }
+}
 ?>
 <!doctype html>
 <html lang="en">
@@ -28,6 +42,7 @@ try {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Education Messages - Examiners</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="includes/shell.css">
     <style>
@@ -42,10 +57,17 @@ try {
         .message-body { margin: 0; color: #202124; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
         .message-empty { padding: 42px 20px; text-align: center; color: #5f6368; }
         .message-empty i { display: block; margin-bottom: 12px; color: #1a73e8; font-size: 28px; }
+        body.examiner-messages-page .main-content .message-list,
+        body.examiner-messages-page .main-content .message-item,
+        body.examiner-messages-page .main-content .message-empty {
+            background: #F0F4F9 !important;
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-messages-page .main-content .message-list { border-color: #dadce0 !important; }
         @media (max-width: 560px) { .message-meta { flex-direction: column; gap: 4px; } }
     </style>
 </head>
-<body>
+<body class="examiner-messages-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
     <main class="main-content" id="mainContent">

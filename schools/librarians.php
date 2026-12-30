@@ -481,9 +481,55 @@ try {
         .fa-trash { color: #EA4335; }
     </style>
 </head>
-<body class="dashboard-page">
+<body class="dashboard-page librarians-page">
 <?php require_once 'includes/header.php'; ?>
 <?php $active_page = 'librarians'; require_once 'includes/sidebar.php'; ?>
+
+<style>
+    body.librarians-page .main-content .card,
+    body.librarians-page .main-content .table-responsive,
+    body.librarians-page .main-content .table,
+    body.librarians-page .main-content .table thead,
+    body.librarians-page .main-content .table tbody,
+    body.librarians-page .main-content .table tr,
+    body.librarians-page .main-content .table th,
+    body.librarians-page .main-content .table td,
+    body.librarians-page .main-content .table tbody tr:nth-child(even),
+    body.librarians-page .main-content .table tbody tr:hover,
+    body.librarians-page .main-content input,
+    body.librarians-page .main-content select,
+    body.librarians-page .main-content textarea,
+    body.librarians-page .main-content .form-control {
+        background: var(--bg-color, #F0F4F9) !important;
+        background-color: var(--bg-color, #F0F4F9) !important;
+    }
+    body.librarians-page .main-content .table td:last-child {
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+    body.librarians-page .main-content .table td:last-child form { display: inline-flex !important; margin: 0 4px 0 0; vertical-align: middle; }
+    body.librarians-page .main-content .librarian-icon-action {
+        width: 36px;
+        height: 36px;
+        margin: 0 !important;
+        padding: 0 !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 0 !important;
+        border-radius: 50%;
+        background: transparent !important;
+        color: #5f6368;
+        cursor: pointer;
+    }
+    body.librarians-page .main-content .librarian-icon-action:hover,
+    body.librarians-page .main-content .librarian-icon-action:focus-visible { background: #e8eaed !important; color: #1a73e8; }
+    body.librarians-page .main-content .librarian-icon-action .material-symbols-outlined { font-size: 21px; }
+    body.librarians-page .main-content .librarian-status-toggle { color: #c5221f !important; opacity: 1 !important; visibility: visible !important; }
+    body.librarians-page .main-content .librarian-status-toggle.is-inactive { color: #137333 !important; }
+    body.librarians-page .main-content .librarian-status-toggle .material-symbols-outlined { color: inherit !important; font-size: 24px !important; line-height: 1 !important; }
+    body.librarians-page .main-content .librarian-icon-action[aria-label^="Delete"]:hover { color: #c5221f; }
+</style>
 
 <br>
 
@@ -584,13 +630,13 @@ try {
                                         <form method="POST" style="display: inline;">
                                             <input type="hidden" name="librarian_id" value="<?php echo $librarian['id']; ?>">
                                             <input type="hidden" name="status" value="<?php echo $librarian['status'] === 'active' ? 'inactive' : 'active'; ?>">
-                                            <button type="submit" name="update_status" class="btn-action" title="<?php echo $librarian['status'] === 'active' ? 'Deactivate' : 'Activate'; ?>">
+                                            <button type="submit" name="update_status" class="btn-action librarian-icon-action librarian-status-toggle<?php echo $librarian['status'] === 'active' ? '' : ' is-inactive'; ?>" aria-label="<?php echo $librarian['status'] === 'active' ? 'Deactivate' : 'Activate'; ?> librarian" title="<?php echo $librarian['status'] === 'active' ? 'Deactivate' : 'Activate'; ?> librarian">
                                                 <span class="material-symbols-outlined"><?php echo $librarian['status'] === 'active' ? 'toggle_on' : 'toggle_off'; ?></span>
                                             </button>
                                         </form>
                                         <form method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this librarian?');">
                                             <input type="hidden" name="librarian_id" value="<?php echo $librarian['id']; ?>">
-                                            <button type="submit" name="delete_librarian" class="btn-action" title="Delete">
+                                            <button type="submit" name="delete_librarian" class="btn-action librarian-icon-action" aria-label="Delete librarian" title="Delete librarian">
                                                 <span class="material-symbols-outlined" style="color: #d93025;">delete</span>
                                             </button>
                                         </form>

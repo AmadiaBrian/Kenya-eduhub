@@ -262,8 +262,27 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-timetable-page .main-content .card,
+        body.examiner-timetable-page .main-content .card :not(button):not(.badge),
+        body.examiner-timetable-page .main-content .table-responsive,
+        body.examiner-timetable-page .main-content table,
+        body.examiner-timetable-page .main-content thead,
+        body.examiner-timetable-page .main-content tbody,
+        body.examiner-timetable-page .main-content tr,
+        body.examiner-timetable-page .main-content th,
+        body.examiner-timetable-page .main-content td {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-timetable-page .main-content .card,
+        body.examiner-timetable-page .main-content table,
+        body.examiner-timetable-page .main-content th,
+        body.examiner-timetable-page .main-content td {
+            border-color: #dadce0 !important;
+        }
+    </style>
 </head>
-<body>
+<body class="examiner-timetable-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -367,10 +386,12 @@ try {
                                                         <?php echo ucfirst($timetable['status']); ?>
                                                     </span>
                                                 </td>
-                                                <td>
-                                                    <button class="btn btn-secondary btn-sm" onclick="viewTimetable(<?php echo $timetable['id']; ?>)">
-                                                        <i class="fas fa-eye"></i> View
+                                                <td class="examiner-actions-cell">
+                                                    <div class="examiner-table-actions">
+                                                    <button type="button" class="btn btn-sm examiner-icon-action" title="View timetable" aria-label="View timetable" onclick="viewTimetable(<?php echo $timetable['id']; ?>)">
+                                                        <i class="fas fa-eye" aria-hidden="true"></i>
                                                     </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>

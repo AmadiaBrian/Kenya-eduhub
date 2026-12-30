@@ -50,12 +50,13 @@ $sidebar_groups = [
         'label' => 'Settings',
         'links' => [
             ['page' => 'profile', 'href' => 'profile', 'icon' => 'person', 'label' => 'Profile'],
-            ['page' => 'settings', 'href' => 'settings', 'icon' => 'settings', 'label' => 'Settings']
+            ['page' => 'settings', 'href' => 'settings', 'icon' => 'settings', 'label' => 'Settings'],
+            ['page' => 'help', 'href' => 'help', 'icon' => 'help_outline', 'label' => 'Support']
         ]
     ]
 ];
 $current_sidebar_page = $active_page ?? '';
-$school_sidebar_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/schools/index.php')), '/') . '/index.php?route=';
+$school_sidebar_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/schools/index.php')), '/') . '/';
 ?>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
 <style>

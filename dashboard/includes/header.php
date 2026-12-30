@@ -33,7 +33,7 @@ if (isset($pdo) && isset($user['id'])) {
                 <span class="dashboard-notification-badge" aria-hidden="true"><?php echo $dashboardUnreadMessages > 99 ? '99+' : $dashboardUnreadMessages; ?></span>
             <?php endif; ?>
         </a>
-        <a class="dashboard-header-action" href="mailto:otienobrian029@gmail.com" aria-label="Help and support" title="Help and support">
+        <a class="dashboard-header-action" href="help" aria-label="Support guide" title="Support guide">
             <span class="material-symbols-outlined" aria-hidden="true">help_outline</span>
         </a>
         <details class="dashboard-profile-menu">

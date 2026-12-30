@@ -20,6 +20,23 @@ $examiner_id = $_SESSION['examiner_id'];
 $examiner_name = $_SESSION['examiner_name'] ?? 'Examiner';
 $school_id = $_SESSION['examiner_school_id'];
 
+$enrollment_years = [];
+try {
+    $yearStmt = $pdo->prepare("SELECT DISTINCT ay.year
+                               FROM academic_years ay
+                               WHERE ay.school_id = ?
+                                 AND EXISTS (
+                                     SELECT 1 FROM student_enrollments se
+                                     WHERE se.school_id = ay.school_id
+                                       AND se.academic_year_id = ay.id
+                                 )
+                               ORDER BY ay.year DESC");
+    $yearStmt->execute([$school_id]);
+    $enrollment_years = array_map('intval', $yearStmt->fetchAll(PDO::FETCH_COLUMN));
+} catch (PDOException $e) {
+    error_log('Failed to fetch enrollment years for examiner performance: ' . $e->getMessage());
+}
+
 // Get school name
 try {
     $stmt = $pdo->prepare("SELECT school_name FROM schools WHERE id = ?");
@@ -240,8 +257,53 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-performance-page .main-content .card,
+        body.examiner-performance-page .main-content .card :not(button):not(.badge),
+        body.examiner-performance-page .main-content #performanceStats > div,
+        body.examiner-performance-page .main-content .table-responsive,
+        body.examiner-performance-page .main-content table,
+        body.examiner-performance-page .main-content tbody,
+        body.examiner-performance-page .main-content tr,
+        body.examiner-performance-page .main-content td,
+        body.examiner-performance-page .main-content input,
+        body.examiner-performance-page .main-content select,
+        body.examiner-performance-page .main-content textarea {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-performance-page .main-content .card,
+        body.examiner-performance-page .main-content #performanceStats > div,
+        body.examiner-performance-page .main-content table,
+        body.examiner-performance-page .main-content th,
+        body.examiner-performance-page .main-content td,
+        body.examiner-performance-page .main-content input,
+        body.examiner-performance-page .main-content select,
+        body.examiner-performance-page .main-content textarea {
+            border-color: #dadce0 !important;
+        }
+        body.examiner-performance-page .main-content table {
+            width: max-content;
+            min-width: 100%;
+            table-layout: auto;
+            border-collapse: collapse;
+        }
+        body.examiner-performance-page .main-content th {
+            white-space: nowrap;
+            background-color: #e8eaed !important;
+            color: #3c4043 !important;
+            border-bottom: 1px solid #c7cdd4 !important;
+            font-weight: 600;
+        }
+        body.examiner-performance-page .main-content tbody tr:hover > td {
+            background-color: #e8eaed !important;
+        }
+        body.examiner-performance-page .main-content .table-responsive {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+    </style>
 </head>
-<body>
+<body class="examiner-performance-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -358,9 +420,9 @@ try {
                         <div class="col-md-2">
                             <select class="form-control" id="filterYear" onchange="filterPerformanceRecords()">
                                 <option value="">All Years</option>
-                                <option value="2024">2024</option>
-                                <option value="2025">2025</option>
-                                <option value="2026">2026</option>
+                                <?php foreach ($enrollment_years as $enrollment_year): ?>
+                                    <option value="<?php echo $enrollment_year; ?>"><?php echo $enrollment_year; ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
                         <div class="col-md-2">
@@ -392,13 +454,20 @@ try {
         
         async function loadPerformanceRecords() {
             try {
-                const response = await fetch('api/performance.php');
+                const [response, optionsResponse] = await Promise.all([
+                    fetch('api/performance.php'),
+                    fetch('api/students.php')
+                ]);
                 const data = await response.json();
+                const optionsData = await optionsResponse.json();
+
+                if (optionsData.success) {
+                    populateClassFilter(optionsData.classes || []);
+                    populateStreamFilter(optionsData.streams || []);
+                }
                 
                 if (data.success && data.data.length > 0) {
                     allPerformanceRecords = data.data;
-                    populateClassFilter(data.data);
-                    populateStreamFilter(data.data);
                     populateSubjectFilter(data.data);
                     filterPerformanceRecords();
                 } else {
@@ -419,21 +488,20 @@ try {
             });
         }
         
-        function populateClassFilter(records) {
-            const classes = [...new Set(records.map(r => r.class_name).filter(c => c))];
+        function populateClassFilter(classes) {
             const classSelect = document.getElementById('filterClass');
             classSelect.innerHTML = '<option value="">All Classes</option>';
-            classes.forEach(className => {
-                classSelect.innerHTML += `<option value="${className}">${className}</option>`;
+            classes.forEach(classItem => {
+                classSelect.innerHTML += `<option value="${classItem.class_name}">${classItem.class_name}</option>`;
             });
         }
         
-        function populateStreamFilter(records) {
-            const streams = [...new Set(records.map(r => r.stream_name).filter(s => s))];
+        function populateStreamFilter(streams) {
             const streamSelect = document.getElementById('filterStream');
             streamSelect.innerHTML = '<option value="">All Streams</option>';
-            streams.forEach(streamName => {
-                streamSelect.innerHTML += `<option value="${streamName}">${streamName}</option>`;
+            streams.forEach(stream => {
+                const streamKey = `${stream.class_name}|${stream.stream_name}`;
+                streamSelect.innerHTML += `<option value="${streamKey}">${stream.class_name} · ${stream.stream_name}</option>`;
             });
         }
         
@@ -451,7 +519,8 @@ try {
                     `${record.first_name} ${record.last_name}`.toLowerCase().includes(searchTerm);
                 
                 const matchesClass = !classFilter || record.class_name === classFilter;
-                const matchesStream = !streamFilter || record.stream_name === streamFilter;
+                const recordStreamKey = `${record.class_name || ''}|${record.stream_name || ''}`;
+                const matchesStream = !streamFilter || recordStreamKey === streamFilter;
                 const matchesTerm = !termFilter || record.term === termFilter;
                 const matchesYear = !yearFilter || record.year == yearFilter;
                 const matchesSubject = !subjectFilter || record.subject === subjectFilter;
@@ -604,7 +673,8 @@ try {
                     `${record.first_name} ${record.last_name}`.toLowerCase().includes(searchTerm);
                 
                 const matchesClass = !classFilter || record.class_name === classFilter;
-                const matchesStream = !streamFilter || record.stream_name === streamFilter;
+                const recordStreamKey = `${record.class_name || ''}|${record.stream_name || ''}`;
+                const matchesStream = !streamFilter || recordStreamKey === streamFilter;
                 const matchesTerm = !termFilter || record.term === termFilter;
                 const matchesYear = !yearFilter || record.year == yearFilter;
                 const matchesSubject = !subjectFilter || record.subject === subjectFilter;

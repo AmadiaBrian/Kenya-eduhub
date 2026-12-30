@@ -228,8 +228,29 @@ try {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-classes-page .main-content .card,
+        body.examiner-classes-page .main-content .card :not(button):not(.badge),
+        body.examiner-classes-page .main-content #classStats > div,
+        body.examiner-classes-page .main-content .table-responsive,
+        body.examiner-classes-page .main-content table,
+        body.examiner-classes-page .main-content thead,
+        body.examiner-classes-page .main-content tbody,
+        body.examiner-classes-page .main-content tr,
+        body.examiner-classes-page .main-content th,
+        body.examiner-classes-page .main-content td {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-classes-page .main-content .card,
+        body.examiner-classes-page .main-content #classStats > div,
+        body.examiner-classes-page .main-content table,
+        body.examiner-classes-page .main-content th,
+        body.examiner-classes-page .main-content td {
+            border-color: #dadce0 !important;
+        }
+    </style>
 </head>
-<body>
+<body class="examiner-classes-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -328,10 +349,14 @@ try {
         
         async function loadClasses() {
             try {
-                const response = await fetch('../schools/api/classes.php');
+                const response = await fetch('api/classes.php');
                 const data = await response.json();
                 if (data.success) {
                     const tbody = document.getElementById('classesTable');
+                    if (!Array.isArray(data.data) || data.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" class="text-center">No classes found for this school.</td></tr>';
+                        return;
+                    }
                     tbody.innerHTML = data.data.map(cls => `
                         <tr>
                             <td>${cls.class_name}</td>
@@ -341,10 +366,12 @@ try {
                             <td>${cls.student_count}</td>
                         </tr>
                     `).join('');
+                } else {
+                    document.getElementById('classesTable').innerHTML = `<tr><td colspan="5" class="text-center">${data.error || 'Could not load classes.'}</td></tr>`;
                 }
             } catch (error) {
                 console.error('Error loading classes:', error);
-                document.getElementById('classesTable').innerHTML = '<tr><td colspan="5" class="text-center">Error loading classes</td></tr>';
+                document.getElementById('classesTable').innerHTML = '<tr><td colspan="5" class="text-center">Could not load class records. Please refresh and try again.</td></tr>';
             }
         }
         

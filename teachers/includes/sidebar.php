@@ -207,6 +207,9 @@
         <a class="nav-link <?php echo ($active_page ?? '') === 'profile' ? 'active' : ''; ?>" href="profile">
             <span class="material-symbols-outlined">person</span> Profile
         </a>
+        <a class="nav-link <?php echo ($active_page ?? '') === 'help' ? 'active' : ''; ?>" href="help">
+            <span class="material-symbols-outlined">help_outline</span> Support
+        </a>
         <a class="nav-link <?php echo ($active_page ?? '') === 'logout' ? 'active' : ''; ?>" href="logout">
             <span class="material-symbols-outlined">logout</span> Logout
         </a>

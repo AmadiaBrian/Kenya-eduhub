@@ -31,14 +31,13 @@ try {
     $school_name = 'School';
 }
 
-// Get school subjects (excluding those with existing grading scales)
+// Get all active school subjects so existing grading scales can also be replaced.
 $subjects = [];
 try {
     $stmt = $pdo->prepare("SELECT s.* FROM subjects s
                           WHERE s.school_id = ? AND s.status = 'active'
-                          AND s.id NOT IN (SELECT DISTINCT subject_id FROM grading_scales WHERE school_id = ?)
                           ORDER BY s.subject_name");
-    $stmt->execute([$school_id, $school_id]);
+    $stmt->execute([$school_id]);
     $subjects = $stmt->fetchAll();
 } catch (PDOException $e) {
     error_log("Failed to fetch subjects: " . $e->getMessage());
@@ -577,8 +576,34 @@ if (isset($_GET['delete_aggregate']) && isset($_GET['aggregate_id'])) {
     </style>
     <style>body { background: #F0F4F9 !important; }</style>
     <link rel="stylesheet" href="includes/shell.css">
+    <style>
+        body.examiner-grading-page .main-content .card,
+        body.examiner-grading-page .main-content .card :not(button):not(.badge),
+        body.examiner-grading-page .main-content .table-responsive,
+        body.examiner-grading-page .main-content table,
+        body.examiner-grading-page .main-content thead,
+        body.examiner-grading-page .main-content tbody,
+        body.examiner-grading-page .main-content tr,
+        body.examiner-grading-page .main-content th,
+        body.examiner-grading-page .main-content td,
+        body.examiner-grading-page .main-content input,
+        body.examiner-grading-page .main-content select,
+        body.examiner-grading-page .main-content textarea {
+            background-color: #F0F4F9 !important;
+        }
+        body.examiner-grading-page .main-content .card,
+        body.examiner-grading-page .main-content table,
+        body.examiner-grading-page .main-content th,
+        body.examiner-grading-page .main-content td,
+        body.examiner-grading-page .main-content input,
+        body.examiner-grading-page .main-content select,
+        body.examiner-grading-page .main-content textarea {
+            border-color: #dadce0 !important;
+        }
+        body.examiner-grading-page .grading-edit-panel { background: #F0F4F9 !important; border-color: #dadce0 !important; }
+    </style>
 </head>
-<body>
+<body class="examiner-grading-page">
     <?php require __DIR__ . '/includes/header.php'; ?>
     <?php require __DIR__ . '/includes/sidebar.php'; ?>
 
@@ -669,9 +694,10 @@ if (isset($_GET['delete_aggregate']) && isset($_GET['aggregate_id'])) {
                                     <i class="fas fa-book"></i> <?php echo htmlspecialchars($subject_name); ?>
                                     <?php if ($subject_data['subject_id']): ?>
                                         <a href="grading?delete_subject_scales=1&subject_id=<?php echo $subject_data['subject_id']; ?>"
-                                           class="btn btn-sm btn-action float-end"
+                                           class="btn btn-sm examiner-icon-action float-end"
+                                           title="Delete all scales" aria-label="Delete all scales"
                                            onclick="return confirm('Are you sure you want to delete ALL grading scales for <?php echo htmlspecialchars($subject_name); ?>?')">
-                                            <i class="fas fa-trash-alt"></i> Delete All
+                                            <i class="fas fa-trash-alt" aria-hidden="true"></i>
                                         </a>
                                     <?php endif; ?>
                                 </h4>
@@ -695,15 +721,17 @@ if (isset($_GET['delete_aggregate']) && isset($_GET['aggregate_id'])) {
                                                     <td><strong><?php echo htmlspecialchars($scale['grade_name']); ?></strong></td>
                                                     <td><?php echo htmlspecialchars($scale['grade_description'] ?? '-'); ?></td>
                                                     <td><strong><?php echo $scale['points'] ?? 0; ?></strong></td>
-                                                    <td>
-                                                        <button class="btn btn-sm btn-action" onclick="editScale(<?php echo $scale['id']; ?>, '<?php echo $scale['min_score']; ?>', '<?php echo $scale['max_score']; ?>', '<?php echo htmlspecialchars($scale['grade_name']); ?>', '<?php echo htmlspecialchars($scale['grade_description'] ?? ''); ?>', '<?php echo $scale['points'] ?? 0; ?>')">
-                                                            <i class="fas fa-edit"></i> Edit
+                                                    <td class="examiner-actions-cell">
+                                                        <div class="examiner-table-actions">
+                                                        <button type="button" class="btn btn-sm examiner-icon-action" title="Edit grading scale" aria-label="Edit grading scale" onclick="editScale(<?php echo $scale['id']; ?>, '<?php echo $scale['min_score']; ?>', '<?php echo $scale['max_score']; ?>', '<?php echo htmlspecialchars($scale['grade_name']); ?>', '<?php echo htmlspecialchars($scale['grade_description'] ?? ''); ?>', '<?php echo $scale['points'] ?? 0; ?>')">
+                                                            <i class="fas fa-pen" aria-hidden="true"></i>
                                                         </button>
                                                         <a href="grading?delete_scale=1&scale_id=<?php echo $scale['id']; ?>"
-                                                           class="btn btn-sm btn-action"
+                                                           class="btn btn-sm examiner-icon-action" title="Delete grading scale" aria-label="Delete grading scale"
                                                            onclick="return confirm('Are you sure you want to delete this grading scale?')">
-                                                            <i class="fas fa-trash"></i> Delete
+                                                            <i class="fas fa-trash" aria-hidden="true"></i>
                                                         </a>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             <?php endforeach; ?>
@@ -772,12 +800,14 @@ if (isset($_GET['delete_aggregate']) && isset($_GET['aggregate_id'])) {
                                             <td><?php echo $aggregate['min_points']; ?></td>
                                             <td><?php echo $aggregate['max_points']; ?></td>
                                             <td><?php echo htmlspecialchars($aggregate['grade_description'] ?? '-'); ?></td>
-                                            <td>
+                                            <td class="examiner-actions-cell">
+                                                <div class="examiner-table-actions">
                                                 <a href="grading?delete_aggregate=1&aggregate_id=<?php echo $aggregate['id']; ?>"
-                                                   class="btn btn-sm btn-action"
+                                                   class="btn btn-sm examiner-icon-action" title="Delete aggregate" aria-label="Delete aggregate"
                                                    onclick="return confirm('Are you sure you want to delete this aggregate points distribution entry?')">
-                                                    <i class="fas fa-trash"></i> Delete
+                                                    <i class="fas fa-trash" aria-hidden="true"></i>
                                                 </a>
+                                                </div>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -830,7 +860,7 @@ if (isset($_GET['delete_aggregate']) && isset($_GET['aggregate_id'])) {
     
     <!-- Edit Modal -->
     <div id="editModal" style="display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
-        <div style="background-color: #fefefe; margin: 10% auto; padding: 20px; border: 1px solid #888; width: 90%; max-width: 500px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+        <div class="grading-edit-panel" style="background-color: #F0F4F9; margin: 10% auto; padding: 20px; border: 1px solid #dadce0; width: 90%; max-width: 500px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
             <h3 style="color: #FF6B35; margin-bottom: 20px;">Edit Grading Scale</h3>
             <form method="POST">
                 <input type="hidden" name="edit_scale" value="1">
