@@ -22,7 +22,7 @@ $allowed_routes = [
 // Validate route
 if (!in_array($route, $allowed_routes)) {
     header('HTTP/1.0 404 Not Found');
-    echo '<h1>404 - Page Not Found</h1>';
+    require __DIR__ . '/../404.php';
     exit;
 }
 
@@ -96,7 +96,7 @@ if ($route === 'dashboard') {
 } else {
     // Fallback to 404
     header('HTTP/1.0 404 Not Found');
-    echo '<h1>404 - Page Not Found</h1>';
+    require __DIR__ . '/../404.php';
     exit;
 }
 ?>

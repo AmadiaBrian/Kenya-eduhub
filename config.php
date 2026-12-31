@@ -20,18 +20,21 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Create MySQLi connection (for existing code)
 try {
-    $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
+    // Suppress raw driver warnings; display the friendly connection page below instead.
+    $conn = @new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
 
     // Check MySQLi connection
-    if ($conn->connect_error) {
-        error_log("MySQLi connection failed: " . $conn->connect_error);
-        throw new Exception("Database connection failed");
+    if ($conn->connect_errno) {
+        throw new RuntimeException('MySQLi connection failed (' . $conn->connect_errno . '): ' . $conn->connect_error);
     }
 
     // Set charset to UTF-8
-    $conn->set_charset("utf8mb4");
-} catch (Exception $e) {
+    if (!$conn->set_charset('utf8mb4')) {
+        throw new RuntimeException('Could not configure the MySQL connection charset.');
+    }
+} catch (Throwable $e) {
     error_log("MySQLi connection failed: " . $e->getMessage());
+    http_response_code(503);
     require_once __DIR__ . '/error.php';
     exit;
 }
@@ -43,6 +46,7 @@ try {
     $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 } catch(PDOException $e) {
     error_log("PDO connection failed: " . $e->getMessage());
+    http_response_code(503);
     require_once __DIR__ . '/error.php';
     exit;
 }

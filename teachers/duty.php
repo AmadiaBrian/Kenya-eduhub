@@ -320,6 +320,30 @@ try {
             border-left-color: #28a745;
             opacity: 0.7;
         }
+
+        .duty-status-card {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            border-left: 4px solid #FF6B35;
+        }
+
+        .duty-status-card--active { border-left-color: #188038; }
+        .duty-status-icon {
+            width: 42px;
+            height: 42px;
+            flex: 0 0 42px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: #fce8dc;
+            color: #c65314;
+        }
+        .duty-status-card--active .duty-status-icon { background: #e6f4ea; color: #188038; }
+        .duty-status-icon .material-symbols-outlined { font-size: 23px; color: inherit; }
+        .duty-status-copy { min-width: 0; flex: 1; }
+        .duty-status-copy h4 { margin: 0 0 7px; text-align: left; }
+        .duty-status-copy p { margin-bottom: 6px; overflow-wrap: anywhere; }
         
         .alert-info {
             background: #e8f0fe;
@@ -443,6 +467,126 @@ try {
         .printer-select label {
             margin-right: 15px;
             font-weight: 500;
+        }
+
+        @media (max-width: 768px) {
+            body.teacher-duty-page {
+                overflow-x: hidden;
+            }
+
+            #mainContent {
+                width: 100%;
+                margin-left: 0;
+                margin-top: calc(var(--header-height, 64px) + 8px);
+                padding: 18px 12px 24px;
+            }
+
+            .page-title {
+                margin-bottom: 16px;
+                font-size: 20px;
+                text-align: left;
+            }
+
+            .card {
+                padding: 16px 13px;
+                margin-bottom: 14px;
+                border-radius: 12px;
+            }
+
+            .card h4 {
+                margin-bottom: 14px;
+                font-size: 17px;
+                line-height: 1.4;
+                text-align: left;
+            }
+
+            .card h5 {
+                font-size: 15px;
+                line-height: 1.4;
+            }
+
+            .duty-status-card {
+                display: grid;
+                grid-template-columns: 38px minmax(0, 1fr);
+                align-items: start;
+                gap: 11px;
+                padding: 14px 12px;
+                background: #F0F4F9 !important;
+                border: 1px solid #dadce0;
+                border-left: 4px solid #FF6B35;
+                border-radius: 12px;
+            }
+
+            .duty-status-card--active { border-left-color: #188038; }
+            .duty-status-icon { width: 38px; height: 38px; }
+            .duty-status-icon .material-symbols-outlined { font-size: 21px; }
+            .duty-status-copy h4 { margin: 1px 0 5px; font-size: 16px; }
+            .duty-status-copy p { margin: 0 0 5px; font-size: 13px; line-height: 1.45; }
+            .duty-status-copy p:last-child { margin-bottom: 0; }
+
+            .card .row {
+                --bs-gutter-x: .75rem;
+            }
+
+            .card .row > [class*="col-"] {
+                min-width: 0;
+            }
+
+            .card .form-control,
+            .card .form-select {
+                width: 100%;
+                min-height: 44px;
+                font-size: 16px;
+            }
+
+            .card .btn {
+                min-height: 44px;
+                padding: 10px 14px;
+                white-space: normal;
+                line-height: 1.3;
+            }
+
+            .card .d-flex,
+            .card [style*="display: flex"] {
+                flex-wrap: wrap;
+            }
+
+            .card [style*="justify-content: space-between"] {
+                gap: 8px;
+            }
+
+            .card .bg-light {
+                overflow-wrap: anywhere;
+            }
+
+            .chit-preview {
+                width: min(100%, 300px);
+                max-width: 100%;
+                overflow-wrap: anywhere;
+            }
+
+            body.teacher-duty-page > .kenya-eduhub-footer-unique-2026 {
+                position: static !important;
+                margin: 16px 0 0 !important;
+                padding: 16px 12px !important;
+                font-size: 12px !important;
+            }
+        }
+
+        @media (max-width: 420px) {
+            #mainContent {
+                padding-right: 10px;
+                padding-left: 10px;
+            }
+
+            .card {
+                padding-right: 11px;
+                padding-left: 11px;
+            }
+
+            .card .badge {
+                white-space: normal;
+            }
         }
         
         @media print {
@@ -593,27 +737,27 @@ try {
         }
     </style>
 </head>
-<body class="login-page">
+<body class="teacher-duty-page">
     <?php require_once 'includes/header.php'; ?>
     <?php $active_page = 'duty'; require_once 'includes/sidebar.php'; ?>
     
     <main class="main-content" id="mainContent">
         <?php if ($current_duty): ?>
-            <div class="card" style="border-left: 4px solid #28a745; background: #d4edda;">
-                <h4 class="mb-3" style="color: #155724;">
-                    <span class="material-symbols-outlined me-2">verified_user</span>You are on Duty This Week
-                </h4>
-                <p class="mb-2">
-                    <strong>Week:</strong> <?php echo date('F j, Y', strtotime($current_duty['week_start'])); ?> - <?php echo date('F j, Y', strtotime($current_duty['week_end'])); ?>
-                </p>
-                <p class="mb-0 text-muted">You are responsible for managing the school, handling sick students, reporting incidents, ensuring cleanliness, and maintaining order.</p>
+            <div class="card duty-status-card duty-status-card--active">
+                <div class="duty-status-icon"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span></div>
+                <div class="duty-status-copy">
+                    <h4>You are on duty this week</h4>
+                    <p><strong>Week:</strong> <?php echo date('F j, Y', strtotime($current_duty['week_start'])); ?> - <?php echo date('F j, Y', strtotime($current_duty['week_end'])); ?></p>
+                    <p class="text-muted">Manage school matters, assist sick students, report incidents, and check cleanliness.</p>
+                </div>
             </div>
         <?php else: ?>
-            <div class="card" style="border-left: 4px solid #FF6B35;">
-                <h4 class="mb-3" style="color: #FF6B35;">
-                    <span class="material-symbols-outlined me-2">info</span>Not on Duty This Week
-                </h4>
-                <p class="mb-0 text-muted">You are not assigned to duty this week. Check back for your upcoming duty assignments.</p>
+            <div class="card duty-status-card">
+                <div class="duty-status-icon"><span class="material-symbols-outlined" aria-hidden="true">event_available</span></div>
+                <div class="duty-status-copy">
+                    <h4>Not on duty this week</h4>
+                    <p class="text-muted">You do not have a duty assignment for this week. Check back for upcoming assignments.</p>
+                </div>
             </div>
         <?php endif; ?>
         

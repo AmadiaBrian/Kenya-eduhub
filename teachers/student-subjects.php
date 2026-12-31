@@ -127,6 +127,12 @@ try {
 
         .card {
             background: #F0F4F9;
+            border: 1px solid #dadce0;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 100%;
         }
 
         /* Material Symbols styling */
@@ -135,13 +141,6 @@ try {
             vertical-align: middle;
             color: #5f6368;
             font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-        }
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 24px;
-            margin-bottom: 24px;
-            width: 100%;
-            max-width: 100%;
         }
 
         .card-body {
@@ -319,6 +318,212 @@ try {
             }
         }
 
+        .teacher-subject-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        @media (max-width: 768px) {
+            #mainContent {
+                padding: 20px 14px 24px;
+            }
+
+            .page-title {
+                font-size: 20px;
+                text-align: left;
+                margin-bottom: 16px;
+            }
+
+            .card {
+                padding: 15px 12px;
+                margin-bottom: 14px;
+            }
+
+            .card-title {
+                font-size: 16px;
+                text-align: left;
+                margin-bottom: 14px;
+            }
+
+            #assignmentForm .row {
+                row-gap: 12px;
+            }
+
+            #assignmentForm .form-label {
+                margin-bottom: 5px;
+                font-size: 13px;
+            }
+
+            #assignmentForm .form-control,
+            #editStudentSubjectsModal .form-control {
+                min-height: 44px;
+                width: 100%;
+            }
+
+            .teacher-subject-actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                margin-bottom: 0 !important;
+            }
+
+            .teacher-subject-actions .btn {
+                min-height: 44px;
+                width: 100%;
+                padding: 9px 10px;
+                display: inline-flex;
+                justify-content: center;
+                align-items: center;
+                line-height: 1.25;
+            }
+
+            .teacher-subject-actions .btn:nth-child(3),
+            .teacher-subject-actions .btn:nth-child(4) {
+                grid-column: 1 / -1;
+            }
+
+            .teacher-subject-actions .material-symbols-outlined {
+                flex: 0 0 auto;
+                margin-right: 5px !important;
+            }
+
+            .table-responsive {
+                overflow: visible;
+            }
+
+            .table-responsive > .table {
+                display: block;
+                width: 100%;
+                border: 0;
+                background: transparent;
+                font-family: inherit;
+            }
+
+            .table thead {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                padding: 0;
+                margin: -1px;
+                overflow: hidden;
+                clip: rect(0, 0, 0, 0);
+                white-space: nowrap;
+                border: 0;
+            }
+
+            .table tbody {
+                display: block;
+                width: 100%;
+            }
+
+            .table tbody tr {
+                display: block;
+                position: relative;
+                width: 100%;
+                margin: 0 0 12px;
+                padding: 8px 10px;
+                border: 1px solid #dadce0;
+                border-radius: 12px;
+                background: #F0F4F9;
+            }
+
+            .table tbody tr:nth-child(even),
+            .table tbody tr:hover {
+                background: #F0F4F9;
+            }
+
+            .table tbody td {
+                display: grid;
+                grid-template-columns: minmax(104px, 36%) minmax(0, 1fr);
+                align-items: start;
+                gap: 8px;
+                width: 100%;
+                padding: 9px 2px;
+                border: 0;
+                border-bottom: 1px solid #e5e8eb;
+                color: #202124;
+                font: 14px/1.4 Roboto, Arial, sans-serif;
+                overflow-wrap: anywhere;
+                text-align: left;
+            }
+
+            .table tbody td::before {
+                content: attr(data-label);
+                color: #5f6368;
+                font-size: 12px;
+                font-weight: 500;
+            }
+
+            .table tbody td.checkbox-cell {
+                display: flex;
+                width: auto;
+                min-height: 38px;
+                align-items: center;
+                justify-content: flex-end;
+                padding: 0 2px 6px;
+                border-bottom: 1px solid #e5e8eb;
+            }
+
+            .table tbody td.checkbox-cell::before {
+                content: 'Select student';
+                margin-right: auto;
+            }
+
+            .table tbody td:last-child {
+                border-bottom: 0;
+            }
+
+            .table tbody td:last-child .btn-action {
+                justify-self: end;
+                width: 40px;
+                height: 40px;
+                padding: 6px;
+                border-radius: 50%;
+            }
+
+            .alert {
+                top: 72px;
+                left: 12px;
+                right: 12px;
+                min-width: 0;
+                width: auto;
+                padding: 12px 14px;
+            }
+
+            #editStudentSubjectsModal .modal-dialog {
+                margin: 12px;
+            }
+
+            #editStudentSubjectsModal .modal-footer {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+            }
+
+            #editStudentSubjectsModal .modal-footer .btn {
+                width: 100%;
+                padding: 10px 8px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .teacher-subject-actions {
+                grid-template-columns: 1fr;
+            }
+
+            .teacher-subject-actions .btn:nth-child(3),
+            .teacher-subject-actions .btn:nth-child(4) {
+                grid-column: auto;
+            }
+
+            .table tbody td {
+                grid-template-columns: minmax(88px, 34%) minmax(0, 1fr);
+                gap: 6px;
+                font-size: 13px;
+            }
+        }
+
 
     </style>
 </head>
@@ -367,7 +572,7 @@ try {
                     </div>
                 </div>
                 
-                <div class="mb-3">
+                <div class="mb-3 teacher-subject-actions">
                     <button type="button" class="btn btn-primary" onclick="selectAllStudents()">
                         <span class="material-symbols-outlined me-2">select_all</span> Select All Students
                     </button>
@@ -405,12 +610,12 @@ try {
                                 <td class="checkbox-cell">
                                     <input type="checkbox" class="student-checkbox" value="<?php echo $student['id']; ?>">
                                 </td>
-                                <td><?php echo htmlspecialchars($student['admission_number']); ?></td>
-                                <td><?php echo htmlspecialchars($student['first_name'] . ' ' . $student['last_name']); ?></td>
-                                <td><?php echo htmlspecialchars($student['class_name'] ?? '-'); ?></td>
-                                <td><?php echo htmlspecialchars($student['stream_name'] ?? '-'); ?></td>
-                                <td id="subjects-<?php echo $student['id']; ?>">Loading...</td>
-                                <td>
+                                <td data-label="Admission No"><?php echo htmlspecialchars($student['admission_number']); ?></td>
+                                <td data-label="Student Name"><?php echo htmlspecialchars($student['first_name'] . ' ' . $student['last_name']); ?></td>
+                                <td data-label="Class"><?php echo htmlspecialchars($student['class_name'] ?? '-'); ?></td>
+                                <td data-label="Stream"><?php echo htmlspecialchars($student['stream_name'] ?? '-'); ?></td>
+                                <td data-label="Current Subjects" id="subjects-<?php echo $student['id']; ?>">Loading...</td>
+                                <td data-label="Actions">
                                     <button class="btn btn-sm btn-action" onclick="editStudentSubjects(<?php echo $student['id']; ?>, '<?php echo htmlspecialchars($student['first_name'] . ' ' . $student['last_name']); ?>')" title="Edit">
                                         <span class="material-symbols-outlined">edit</span>
                                     </button>

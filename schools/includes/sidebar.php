@@ -38,6 +38,7 @@ $sidebar_groups = [
     [
         'label' => 'School Operations',
         'links' => [
+            ['page' => 'meetings', 'href' => 'meetings', 'icon' => 'video_call', 'label' => 'Live Meetings'],
             ['page' => 'messages', 'href' => 'messages', 'icon' => 'notifications', 'label' => 'Messages'],
             ['page' => 'disciplinary', 'href' => 'disciplinary', 'icon' => 'gavel', 'label' => 'Disciplinary'],
             ['page' => 'disciplinary-action-types', 'href' => 'disciplinary-action-types', 'icon' => 'rule', 'label' => 'Disciplinary Types'],

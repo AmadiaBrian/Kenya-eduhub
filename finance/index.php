@@ -103,7 +103,7 @@ if (!isset($_SESSION['finance_manager_id'])) {
 // Validate route
 if (!in_array($route, $allowed_routes)) {
     http_response_code(404);
-    require_once __DIR__ . '/404.php';
+    require_once __DIR__ . '/../404.php';
     exit;
 }
 
@@ -113,5 +113,5 @@ if (file_exists($page_file)) {
     require_once $page_file;
 } else {
     http_response_code(404);
-    require_once __DIR__ . '/404.php';
+    require_once __DIR__ . '/../404.php';
 }

@@ -96,4 +96,58 @@ $support_guide_sections = [
         'note' => 'When asking for help, include the page name and the class, student, date, or academic period involved. Do not include your password.',
     ],
 ];
-require __DIR__ . '/../includes/support_guide_page.php';
+$supportGuideRenderer = __DIR__ . '/../includes/support_guide_page.php';
+if (is_file($supportGuideRenderer) && is_readable($supportGuideRenderer)) {
+    require $supportGuideRenderer;
+    return;
+}
+?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#FF6B35">
+    <title>Teacher Support Guide - Kenya EduHub</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0">
+    <style>
+        body { margin: 0; background: #F0F4F9; color: #202124; font: 14px Roboto, Arial, sans-serif; }
+        .teacher-support-main { min-height: calc(100vh - 64px); margin: 64px 0 0 256px; padding: 24px 24px 40px; }
+        .teacher-support-main h1 { margin: 0 0 8px; font-size: 26px; font-weight: 500; }
+        .teacher-support-intro { margin: 0 0 20px; color: #5f6368; line-height: 1.6; }
+        .teacher-support-section { padding: 18px 0; border-top: 1px solid #dadce0; }
+        .teacher-support-section h2 { display: flex; align-items: center; gap: 9px; font-size: 18px; font-weight: 500; }
+        .teacher-support-section h2 .material-symbols-outlined { color: #e87524; }
+        .teacher-support-section p, .teacher-support-section li { line-height: 1.6; }
+        .teacher-support-section ul, .teacher-support-section ol { padding-left: 22px; }
+        .teacher-support-section li { margin: 7px 0; }
+        .teacher-support-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .teacher-support-links a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #dadce0; border-radius: 20px; color: #1a73e8; text-decoration: none; }
+        .teacher-support-links a:hover { background: #e8eaed; }
+        @media (max-width: 768px) { .teacher-support-main { margin-left: 0; padding: 20px 14px 32px; } }
+    </style>
+</head>
+<body>
+    <?php require $support_header_file; ?>
+    <?php require $support_sidebar_file; ?>
+    <main class="teacher-support-main" id="mainContent">
+        <h1>Teacher Support Guide</h1>
+        <p class="teacher-support-intro"><?php echo htmlspecialchars($support_portal_intro, ENT_QUOTES, 'UTF-8'); ?></p>
+        <?php foreach ($support_guide_sections as $section): ?>
+            <section class="teacher-support-section" id="<?php echo htmlspecialchars($section['id'], ENT_QUOTES, 'UTF-8'); ?>">
+                <h2><span class="material-symbols-outlined" aria-hidden="true"><?php echo htmlspecialchars($section['icon'] ?? 'help', ENT_QUOTES, 'UTF-8'); ?></span><?php echo htmlspecialchars($section['title'], ENT_QUOTES, 'UTF-8'); ?></h2>
+                <?php if (!empty($section['intro'])): ?><p><?php echo htmlspecialchars($section['intro'], ENT_QUOTES, 'UTF-8'); ?></p><?php endif; ?>
+                <?php if (!empty($section['steps'])): ?><ol><?php foreach ($section['steps'] as $step): ?><li><?php echo $step; ?></li><?php endforeach; ?></ol><?php endif; ?>
+                <?php if (!empty($section['items'])): ?><ul><?php foreach ($section['items'] as $item): ?><li><?php echo $item; ?></li><?php endforeach; ?></ul><?php endif; ?>
+                <?php if (!empty($section['cards'])): ?>
+                    <ul><?php foreach ($section['cards'] as $card): ?><li><strong><?php echo htmlspecialchars($card['title'], ENT_QUOTES, 'UTF-8'); ?>:</strong> <?php echo htmlspecialchars($card['text'], ENT_QUOTES, 'UTF-8'); ?> <?php if (!empty($card['href'])): ?><a href="<?php echo htmlspecialchars($card['href'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($card['link_label'] ?? 'Open page', ENT_QUOTES, 'UTF-8'); ?></a><?php endif; ?></li><?php endforeach; ?></ul>
+                <?php endif; ?>
+                <?php if (!empty($section['note'])): ?><p><strong>Tip:</strong> <?php echo $section['note']; ?></p><?php endif; ?>
+                <?php if (!empty($section['links'])): ?><nav class="teacher-support-links" aria-label="<?php echo htmlspecialchars($section['title'] . ' links', ENT_QUOTES, 'UTF-8'); ?>"><?php foreach ($section['links'] as $link): ?><a href="<?php echo htmlspecialchars($link['href'], ENT_QUOTES, 'UTF-8'); ?>"><span class="material-symbols-outlined" aria-hidden="true"><?php echo htmlspecialchars($link['icon'] ?? 'arrow_forward', ENT_QUOTES, 'UTF-8'); ?></span><?php echo htmlspecialchars($link['label'], ENT_QUOTES, 'UTF-8'); ?></a><?php endforeach; ?></nav><?php endif; ?>
+            </section>
+        <?php endforeach; ?>
+    </main>
+    <?php require $support_footer_file; ?>
+</body>
+</html>

@@ -34,6 +34,7 @@ $allowed_routes = [
     'grading',
     'invoices',
     'librarians',
+    'meetings',
     'messages',
     'parents',
     'payroll',
@@ -55,7 +56,7 @@ $allowed_routes = [
 // Validate route
 if (!in_array($route, $allowed_routes)) {
     header('HTTP/1.0 404 Not Found');
-    require __DIR__ . '/404.php';
+    require __DIR__ . '/../404.php';
     exit;
 }
 
@@ -1767,7 +1768,7 @@ if (file_exists($page_file)) {
     require $page_file;
 } else {
     header('HTTP/1.0 404 Not Found');
-    require __DIR__ . '/404.php';
+    require __DIR__ . '/../404.php';
     exit;
 }
 ?>

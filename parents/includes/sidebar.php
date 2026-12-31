@@ -10,7 +10,8 @@ $parent_sidebar_groups = [
             ['page' => 'results', 'href' => 'results', 'icon' => 'school', 'label' => 'Results'],
             ['page' => 'attendance', 'href' => 'attendance', 'icon' => 'fact_check', 'label' => 'Attendance'],
             ['page' => 'assignments', 'href' => 'assignments', 'icon' => 'assignment', 'label' => 'Assignments'],
-            ['page' => 'calendar', 'href' => 'calendar', 'icon' => 'calendar_month', 'label' => 'Calendar']
+            ['page' => 'calendar', 'href' => 'calendar', 'icon' => 'calendar_month', 'label' => 'Calendar'],
+            ['page' => 'meetings', 'href' => 'meetings', 'icon' => 'video_call', 'label' => 'Live Meetings']
         ]
     ],
     [

@@ -178,7 +178,7 @@ try {
             margin-left: var(--sidebar-width);
             margin-top: var(--header-height);
             padding: 24px;
-            padding-bottom: 80px;
+            padding-bottom: 24px;
             transition: margin-left 0.3s ease;
         }
         
@@ -397,7 +397,7 @@ try {
             .main-content {
                 margin-left: 0;
                 padding: 16px;
-                padding-bottom: 80px;
+                padding-bottom: 24px;
             }
             
             .stats-grid {
@@ -484,7 +484,7 @@ try {
         }
     </style>
 </head>
-<body class="login-page">
+<body class="dashboard-page">
     <?php require_once 'includes/header.php'; ?>
     <?php $active_page = 'dashboard'; require_once 'includes/sidebar.php'; ?>
     

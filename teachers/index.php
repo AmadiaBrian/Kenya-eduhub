@@ -11,6 +11,8 @@ $allowed_routes = [
     'logout',
     'dashboard',
     'help',
+    'messages',
+    'settings',
     'profile',
     'attendance',
     'duty',
@@ -28,7 +30,7 @@ $allowed_routes = [
 // Validate route
 if (!in_array($route, $allowed_routes)) {
     header('HTTP/1.0 404 Not Found');
-    require __DIR__ . '/404.php';
+    require __DIR__ . '/../404.php';
     exit;
 }
 
@@ -91,6 +93,7 @@ if ($route === 'login') {
                     $_SESSION['stream_name'] = $teacher_login['stream_name'];
                     $_SESSION['teacher_session_token'] = $session_token;
                     $_SESSION['user_type'] = 'teacher';
+                    $_SESSION['teacher_messages_seen_at'] = date('Y-m-d H:i:s');
 
                     header('Location: dashboard');
                     exit;
@@ -431,7 +434,7 @@ if (file_exists($page_file)) {
     require $page_file;
 } else {
     header('HTTP/1.0 404 Not Found');
-    require __DIR__ . '/404.php';
+    require __DIR__ . '/../404.php';
     exit;
 }
 ?>
