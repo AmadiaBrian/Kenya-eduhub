@@ -189,6 +189,7 @@ $support_guide_sections = [
             .support-guide-title { font-size: 23px; }
             .support-guide-section { padding: 16px; }
             .support-guide-cards, .support-guide-nav-links { grid-template-columns: 1fr; }
+            .support-guide-main + .kenya-eduhub-footer-unique-2026 .kenya-eduhub-footer-text-unique-2026 { flex-direction: row !important; flex-wrap: nowrap !important; justify-content: center; gap: 2px !important; white-space: nowrap; font-size: clamp(9px, 2.6vw, 12px); }
         }
     </style>
 </head>

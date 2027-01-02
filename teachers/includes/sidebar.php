@@ -6,6 +6,7 @@ $teacher_sidebar_groups = [
             ['page' => 'students', 'icon' => 'school', 'label' => 'Students'],
             ['page' => 'student-subjects', 'icon' => 'menu_book', 'label' => 'Student Subjects'],
             ['page' => 'assignments', 'icon' => 'assignment', 'label' => 'Assignments'],
+            ['page' => 'meetings', 'icon' => 'video_call', 'label' => 'Tutoring Meetings'],
             ['page' => 'performance', 'icon' => 'trending_up', 'label' => 'Performance'],
             ['page' => 'results', 'icon' => 'fact_check', 'label' => 'Results']
         ]

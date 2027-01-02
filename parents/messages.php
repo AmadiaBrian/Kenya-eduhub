@@ -73,8 +73,10 @@ try {
         .page-heading p { margin: 0; color: #5f6368; }
         .messages-card { background: #F0F4F9; border: 1px solid #e1e7ef; border-radius: 12px; overflow: hidden; }
         .messages-table-wrap { overflow-x: auto; }
+        .messages-table,
+        .messages-table > :not(caption) > * > * { background-color: #F0F4F9 !important; }
         .messages-table { min-width: 720px; margin: 0; }
-        .messages-table th { background: #f8fafd; color: #5f6368; font-size: 12px; font-weight: 500; white-space: nowrap; }
+        .messages-table th { background: #F0F4F9 !important; color: #5f6368; font-size: 12px; font-weight: 500; white-space: nowrap; }
         .messages-table td, .messages-table th { padding: 13px 14px; border-color: #e8eaed; vertical-align: top; }
         .message-content { max-width: 480px; white-space: pre-wrap; overflow-wrap: anywhere; }
         .message-type { display: inline-block; padding: 3px 9px; border-radius: 12px; background: #f1f3f4; color: #3c4043; }

@@ -24,7 +24,8 @@ $allowed_routes = [
     'assignments',
     'timetable',
     'calendar',
-    'student-subjects'
+    'student-subjects',
+    'meetings'
 ];
 
 // Validate route

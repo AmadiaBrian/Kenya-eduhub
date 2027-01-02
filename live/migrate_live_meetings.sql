@@ -1,5 +1,5 @@
 -- Live meeting records, invitations, and attendance for Kenya EduHub.
--- Apply once to users_db. WebRTC media and WebSocket signaling are hosted by LiveKit;
+-- Apply once to users_db. Video is provided by the selected configured server;
 -- this database stores meeting metadata and application-level access records only.
 
 CREATE TABLE IF NOT EXISTS `school_live_meetings` (
@@ -7,14 +7,14 @@ CREATE TABLE IF NOT EXISTS `school_live_meetings` (
     `school_id` int(11) NOT NULL,
     `title` varchar(200) NOT NULL,
     `meeting_type` enum('student_tutoring','parent_meeting','organization_meeting','other') NOT NULL DEFAULT 'other',
-    `audience_type` enum('class_students','class_parents','school_parents','school_staff','organization','invited_only') NOT NULL DEFAULT 'invited_only',
+    `audience_type` enum('class_students','class_parents','stream_students','school_students','selected_students','school_parents','school_staff','organization','invited_only') NOT NULL DEFAULT 'invited_only',
     `audience_label` varchar(180) DEFAULT NULL,
     `class_id` int(11) DEFAULT NULL,
     `stream_id` int(11) DEFAULT NULL,
     `description` text DEFAULT NULL,
     `starts_at` datetime NOT NULL,
     `ends_at` datetime NOT NULL,
-    `provider` enum('livekit','zoom','youtube','external') NOT NULL DEFAULT 'livekit',
+    `provider` enum('livekit','zego','zoom','youtube','external') NOT NULL DEFAULT 'livekit',
     `provider_room_name` varchar(128) DEFAULT NULL,
     `provider_join_url` varchar(1000) DEFAULT NULL,
     `status` enum('scheduled','live','ended','cancelled') NOT NULL DEFAULT 'scheduled',

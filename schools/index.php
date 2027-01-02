@@ -1,6 +1,6 @@
 <?php
 // Schools Main Router - Handles all school routes
-if (($_GET['route'] ?? '') === 'help') {
+if (in_array((string)($_GET['route'] ?? ''), ['help', 'meetings'], true)) {
     ini_set('display_errors', '1');
     ini_set('display_startup_errors', '1');
     error_reporting(E_ALL);

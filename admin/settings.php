@@ -37,6 +37,34 @@ if (!isset($user['role']) || $user['role'] !== 'admin') {
 $success = '';
 $error = '';
 
+// Load provider configuration for migration into Admin Settings. Secrets are
+// never rendered into the page; blank password fields mean keep the value.
+require_once __DIR__ . '/../live/live_meeting_livekit.php';
+require_once __DIR__ . '/../live/zego_meeting_zego.php';
+$video_meeting_settings = [];
+$video_meeting_settings_ready = false;
+try {
+    $videoTableCheck = $conn->query("SHOW TABLES LIKE 'admin_live_video_settings'");
+    $video_meeting_settings_ready = $videoTableCheck && $videoTableCheck->num_rows > 0;
+    if ($video_meeting_settings_ready) {
+        $videoSettingsResult = $conn->query('SELECT * FROM admin_live_video_settings WHERE id = 1 LIMIT 1');
+        $video_meeting_settings = $videoSettingsResult ? ($videoSettingsResult->fetch_assoc() ?: []) : [];
+    }
+} catch (Throwable $e) {
+    $video_meeting_settings_ready = false;
+}
+
+$video_livekit_url = array_key_exists('livekit_url', $video_meeting_settings) ? (string) $video_meeting_settings['livekit_url'] : LIVEKIT_URL;
+$video_livekit_api_key = array_key_exists('livekit_api_key', $video_meeting_settings) ? (string) $video_meeting_settings['livekit_api_key'] : LIVEKIT_API_KEY;
+$video_zego_app_id = array_key_exists('zego_app_id', $video_meeting_settings) ? (string) $video_meeting_settings['zego_app_id'] : (string) ($zegoConfig['app_id'] ?? '');
+$video_zego_server_url = array_key_exists('zego_server_url', $video_meeting_settings) ? (string) $video_meeting_settings['zego_server_url'] : (string) ($zegoConfig['server_url'] ?? '');
+$video_livekit_secret_configured = array_key_exists('livekit_api_secret', $video_meeting_settings)
+    ? !empty($video_meeting_settings['livekit_api_secret'])
+    : LIVEKIT_API_SECRET !== '';
+$video_zego_secret_configured = array_key_exists('zego_server_secret', $video_meeting_settings)
+    ? !empty($video_meeting_settings['zego_server_secret'])
+    : !empty($zegoConfig['server_secret']);
+
 // Get current SMTP settings from database
 $smtp_settings = [];
 try {
@@ -245,6 +273,90 @@ try {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['action'])) {
         switch ($_POST['action']) {
+            case 'update_live_video_settings':
+                try {
+                    if (!validateCSRFLite($_POST['csrf_token'] ?? '')) {
+                        throw new Exception('Your session expired. Refresh the page and try again.');
+                    }
+                    if (!$video_meeting_settings_ready) {
+                        throw new Exception('Apply database/migrate_admin_live_video_credentials.sql to users_db first.');
+                    }
+
+                    $livekit_url = trim((string) ($_POST['livekit_url'] ?? ''));
+                    $livekit_api_key = trim((string) ($_POST['livekit_api_key'] ?? ''));
+                    $livekit_secret_input = trim((string) ($_POST['livekit_api_secret'] ?? ''));
+                    $zego_app_id = trim((string) ($_POST['zego_app_id'] ?? ''));
+                    $zego_server_url = trim((string) ($_POST['zego_server_url'] ?? ''));
+                    $zego_secret_input = trim((string) ($_POST['zego_server_secret'] ?? ''));
+
+                    if (isset($_POST['clear_livekit_credentials'])) {
+                        $livekit_url = '';
+                        $livekit_api_key = '';
+                        $livekit_secret_input = '';
+                    }
+                    if (isset($_POST['clear_zego_credentials'])) {
+                        $zego_app_id = '';
+                        $zego_server_url = '';
+                        $zego_secret_input = '';
+                    }
+
+                    foreach (['Server 1 URL' => $livekit_url, 'Server 2 URL' => $zego_server_url] as $urlLabel => $urlValue) {
+                        if ($urlValue !== '' && (!filter_var($urlValue, FILTER_VALIDATE_URL) || !in_array(strtolower((string) parse_url($urlValue, PHP_URL_SCHEME)), ['ws', 'wss'], true))) {
+                            throw new Exception($urlLabel . ' must be a valid ws:// or wss:// address.');
+                        }
+                    }
+                    if ($zego_app_id !== '' && !preg_match('/^[1-9][0-9]{0,17}$/', $zego_app_id)) {
+                        throw new Exception('Server 2 App ID must contain digits only.');
+                    }
+
+                    $currentVideoSettings = [];
+                    $currentVideoResult = $conn->query('SELECT * FROM admin_live_video_settings WHERE id = 1 LIMIT 1');
+                    if ($currentVideoResult) {
+                        $currentVideoSettings = $currentVideoResult->fetch_assoc() ?: [];
+                    }
+                    $livekit_api_secret = isset($_POST['clear_livekit_secret'])
+                        ? ''
+                        : ($livekit_secret_input !== '' ? $livekit_secret_input : (array_key_exists('livekit_api_secret', $currentVideoSettings) ? (string) $currentVideoSettings['livekit_api_secret'] : LIVEKIT_API_SECRET));
+                    $zego_server_secret = isset($_POST['clear_zego_secret'])
+                        ? ''
+                        : ($zego_secret_input !== '' ? $zego_secret_input : (array_key_exists('zego_server_secret', $currentVideoSettings) ? (string) $currentVideoSettings['zego_server_secret'] : (string) ($zegoConfig['server_secret'] ?? '')));
+
+                    if ($livekit_url !== '' && ($livekit_api_key === '' || $livekit_api_secret === '')) {
+                        throw new Exception('Server 1 URL, API key, and API secret must all be set.');
+                    }
+                    if ($livekit_url === '' && ($livekit_api_key !== '' || $livekit_api_secret !== '')) {
+                        throw new Exception('Clear all Server 1 fields to disable it, or enter the URL, API key, and API secret.');
+                    }
+                    if ($zego_app_id !== '' && ($zego_server_secret === '' || strlen($zego_server_secret) !== 32)) {
+                        throw new Exception('Server 2 needs an App ID and a 32-character server secret.');
+                    }
+                    if ($zego_app_id === '' && ($zego_server_secret !== '' || $zego_server_url !== '')) {
+                        throw new Exception('Clear the Server 2 URL and secret when leaving App ID blank, or enter all Server 2 settings.');
+                    }
+                    if (strlen($livekit_api_secret) > 255 || strlen($zego_server_secret) > 255 || strlen($livekit_api_key) > 255) {
+                        throw new Exception('One of the provider credentials is too long.');
+                    }
+
+                    $stmt = $conn->prepare("INSERT INTO admin_live_video_settings (id, livekit_url, livekit_api_key, livekit_api_secret, zego_app_id, zego_server_url, zego_server_secret, updated_by_user_id) VALUES (1, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE livekit_url = VALUES(livekit_url), livekit_api_key = VALUES(livekit_api_key), livekit_api_secret = VALUES(livekit_api_secret), zego_app_id = VALUES(zego_app_id), zego_server_url = VALUES(zego_server_url), zego_server_secret = VALUES(zego_server_secret), updated_by_user_id = VALUES(updated_by_user_id)");
+                    $adminUserId = (int) $_SESSION['user_id'];
+                    $stmt->bind_param('ssssssi', $livekit_url, $livekit_api_key, $livekit_api_secret, $zego_app_id, $zego_server_url, $zego_server_secret, $adminUserId);
+                    $stmt->execute();
+
+                    $videoSettingsResult = $conn->query('SELECT * FROM admin_live_video_settings WHERE id = 1 LIMIT 1');
+                    $video_meeting_settings = $videoSettingsResult ? ($videoSettingsResult->fetch_assoc() ?: []) : [];
+                    $video_meeting_settings_ready = true;
+                    $video_livekit_url = (string) ($video_meeting_settings['livekit_url'] ?? '');
+                    $video_livekit_api_key = (string) ($video_meeting_settings['livekit_api_key'] ?? '');
+                    $video_zego_app_id = (string) ($video_meeting_settings['zego_app_id'] ?? '');
+                    $video_zego_server_url = (string) ($video_meeting_settings['zego_server_url'] ?? '');
+                    $video_livekit_secret_configured = !empty($video_meeting_settings['livekit_api_secret']);
+                    $video_zego_secret_configured = !empty($video_meeting_settings['zego_server_secret']);
+                    $success = 'Live settings saved. Server 1 and Server 2 now read their credentials from the database.';
+                } catch (Throwable $e) {
+                    $error = 'Error updating live settings: ' . $e->getMessage();
+                }
+                break;
+
             case 'update_site_settings':
                 try {
                     // Update site settings in database
@@ -737,13 +849,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
     <meta name="theme-color" content="#FF6B35">
     <title>Settings - Kenya EduHub</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">
     <style>
         @font-face {
             font-family: 'Material Symbols Outlined';
             font-style: normal;
             font-weight: 100 700;
             font-display: swap;
-            src: url('../assets/fonts/MaterialSymbolsOutlined.woff2') format('woff2');
+            src: url('/assets/fonts/MaterialSymbolsOutlined.woff2') format('woff2');
         }
 
         .material-symbols-outlined {
@@ -1551,7 +1664,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             }
 
             /* Fix toggle switch visibility on mobile - iOS-style toggle */
-            .form-check-input[type="checkbox"] {
+            .form-switch .form-check-input[type="checkbox"] {
                 appearance: none !important;
                 -webkit-appearance: none !important;
                 -moz-appearance: none !important;
@@ -1567,7 +1680,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 box-shadow: inset 0 2px 4px rgba(0,0,0,0.1) !important;
             }
 
-            .form-check-input[type="checkbox"]::before {
+            .form-switch .form-check-input[type="checkbox"]::before {
                 content: "" !important;
                 position: absolute !important;
                 width: 24px !important;
@@ -1580,11 +1693,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                 box-shadow: 0 2px 4px rgba(0,0,0,0.2) !important;
             }
 
-            .form-check-input[type="checkbox"]:checked {
+            .form-switch .form-check-input[type="checkbox"]:checked {
                 background: #34C759 !important;
             }
 
-            .form-check-input[type="checkbox"]:checked::before {
+            .form-switch .form-check-input[type="checkbox"]:checked::before {
                 transform: translateX(22px) !important;
             }
 
@@ -1661,7 +1774,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         }
 
         body.dashboard-page {
-            background: #f8fafd !important;
+            background: #F0F4F9 !important;
             color: var(--gsc-text) !important;
             font-family: Roboto, "Google Sans", Arial, sans-serif !important;
         }
@@ -1847,6 +1960,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         }
 
         .main-content .form-check-label { color: #3c4043 !important; }
+        #sandboxCard, #productionCard { min-height: 92px; display: flex; align-items: center; border-radius: 12px !important; transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease; }
+        #sandboxCard.active-environment, #productionCard.active-environment { border-color: #1a73e8 !important; background: #e8f0fe !important; box-shadow: inset 0 0 0 1px #1a73e8; }
+        .environment-active-indicator { display: none; align-items: center; gap: 4px; margin-left: auto; color: #174ea6; font-size: 11px; font-weight: 600; white-space: nowrap; }
+        .active-environment .environment-active-indicator { display: inline-flex; }
+        .environment-active-indicator .material-symbols-outlined { font-size: 16px; }
         .main-content .form-check-input[type="checkbox"] {
             width: 18px !important;
             height: 18px !important;
@@ -1859,15 +1977,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         }
 
         .main-content .form-switch .form-check-input[type="checkbox"] {
-            width: 34px !important;
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            position: relative !important;
+            width: 36px !important;
             height: 20px !important;
-            border-radius: 12px !important;
-            background-color: #bdc1c6 !important;
+            min-height: 20px !important;
+            margin: 0 10px 0 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 999px !important;
+            background-color: #c4c7c5 !important;
+            background-image: none !important;
+            box-shadow: none !important;
+            cursor: pointer;
+            transition: background-color .18s ease !important;
+        }
+
+        .main-content .form-switch .form-check-input[type="checkbox"]::before {
+            content: "" !important;
+            position: absolute !important;
+            top: 2px !important;
+            left: 2px !important;
+            width: 16px !important;
+            height: 16px !important;
+            border-radius: 50% !important;
+            background: #fff !important;
+            box-shadow: 0 1px 2px rgba(60, 64, 67, .3) !important;
+            transform: translateX(0) !important;
+            transition: transform .18s ease !important;
         }
 
         .main-content .form-switch .form-check-input[type="checkbox"]:checked {
             border-color: var(--gsc-blue) !important;
             background-color: var(--gsc-blue) !important;
+        }
+
+        .main-content .form-switch .form-check-input[type="checkbox"]:checked::before {
+            transform: translateX(16px) !important;
+        }
+
+        .main-content .form-switch .form-check-input[type="checkbox"]:focus-visible {
+            outline: 3px solid rgba(26, 115, 232, .22) !important;
+            outline-offset: 2px;
+        }
+
+        @media (max-width: 768px) {
+            .main-content .form-switch { min-height: 44px; align-items: center; }
+            .main-content .form-switch .form-check-input[type="checkbox"] { flex: 0 0 36px; }
+            .main-content .form-switch .form-check-label { font-size: 14px !important; }
         }
 
         .main-content table:not(.pdf-table) {
@@ -1905,8 +2063,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             font-family: Roboto, Arial, sans-serif !important;
         }
 
-        .main-content .pdf-table tbody tr:nth-child(even) { background: #fff !important; }
-        .main-content .pdf-table tbody tr:hover { background: #f8fafd !important; }
+        .main-content .pdf-table tbody tr:nth-child(even) { background: #f8fafd !important; }
+        .main-content .pdf-table tbody tr:hover { background: #f0f4f9 !important; }
+        .main-content .card,
+        .main-content .card-header,
+        .main-content .card-body,
+        .main-content .pdf-table,
+        .main-content .pdf-table td,
+        .main-content table:not(.pdf-table) td,
+        .main-content .sms-settings-table,
+        .main-content .smtp-settings-table,
+        .main-content .mpesa-settings-table { background-color: #F0F4F9 !important; }
+        .main-content .pdf-table th,
+        .main-content table:not(.pdf-table) th { background-color: #eef2f7 !important; }
+        body.dashboard-page,
+        body.dashboard-page .main-content,
+        body.dashboard-page .settings-container,
+        body.dashboard-page .settings-grid,
+        body.dashboard-page .main-content .card,
+        body.dashboard-page .main-content .card-header,
+        body.dashboard-page .main-content .card-body,
+        body.dashboard-page .main-content .table-responsive,
+        body.dashboard-page .main-content table,
+        body.dashboard-page .main-content table td { background-color: #F0F4F9 !important; }
+        body.dashboard-page .main-content table th { background-color: #e7edf5 !important; }
+        body.dashboard-page .main-content { padding-bottom: 0 !important; }
+        body.dashboard-page ~ .kenya-eduhub-footer-unique-2026 { margin-top: 0 !important; }
+        /* Keep one clear card per settings section; flatten nested Bootstrap cards. */
+        .settings-container > .card .card:not(#sandboxCard):not(#productionCard),
+        .settings-container > .card .card:not(#sandboxCard):not(#productionCard) .card-body,
+        .settings-container > .card .card:not(#sandboxCard):not(#productionCard) .card-header {
+            border-color: transparent !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+        }
+        .settings-container > .card .card:not(#sandboxCard):not(#productionCard) {
+            margin: 0 0 16px !important;
+            border-bottom: 1px solid #d8e0ea !important;
+            overflow: visible;
+        }
+        .settings-container > .card .card:not(#sandboxCard):not(#productionCard) .card-header {
+            min-height: auto;
+            padding: 12px 0 !important;
+            background: transparent !important;
+        }
+        .settings-container > .card .card:not(#sandboxCard):not(#productionCard) .card-body { padding: 12px 0 !important; }
         .main-content .alert { border-radius: 8px; }
 
         @media (max-width: 768px) {
@@ -1937,14 +2138,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         
         <?php if (!empty($success)): ?>
             <div class="alert alert-success">
-                <i class="fas fa-check-circle"></i>
+                <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
                 <?php echo htmlspecialchars($success); ?>
             </div>
         <?php endif; ?>
 
         <?php if (!empty($error)): ?>
             <div class="alert alert-error">
-                <i class="fas fa-exclamation-circle"></i>
+                <span class="material-symbols-outlined" aria-hidden="true">error</span>
                 <?php echo htmlspecialchars($error); ?>
             </div>
         <?php endif; ?>
@@ -2248,7 +2449,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             </div>
                             <div>
                                 <button type="submit" class="btn btn-primary" style="width: 100%;">
-                                    <i class="fas fa-save"></i> Save Changes
+                                    <span class="material-symbols-outlined" aria-hidden="true">save</span> Save Changes
                                 </button>
                             </div>
                         </div>
@@ -2263,6 +2464,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                             <div class="terminal-line info">Enter SMTP settings above, then click "Test Connection"</div>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Live Settings -->
+            <div class="card mb-4" id="liveVideoSettings">
+                <div class="card-header">
+                    <span class="material-symbols-outlined me-2" aria-hidden="true">video_settings</span> Live
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">Manage the two video servers used by school and parent live rooms. Server secrets stay on the server and are not shown after saving.</p>
+                    <?php if (!$video_meeting_settings_ready): ?>
+                        <div class="alert alert-warning" role="status">Apply <code>database/migrate_admin_live_video_credentials.sql</code> to <code>users_db</code> to enable database-managed video credentials. This page does not run SQL automatically.</div>
+                    <?php endif; ?>
+                    <div class="mb-3 p-3 rounded" style="border:1px solid #dfe4eb;background:var(--bg-color);">
+                        <h3 class="h6 mb-2">Current configuration</h3>
+                        <div>Server 1: <strong><?php echo $video_livekit_url !== '' && $video_livekit_api_key !== '' && $video_livekit_secret_configured ? 'Configured' : 'Not configured'; ?></strong><?php if ($video_livekit_url !== ''): ?> · <?php echo htmlspecialchars($video_livekit_url, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?></div>
+                        <div class="mt-1">Server 2: <strong><?php echo $video_zego_app_id !== '' && $video_zego_app_id !== '0' && $video_zego_secret_configured ? 'Configured' : 'Not configured'; ?></strong><?php if ($video_zego_app_id !== '' && $video_zego_app_id !== '0'): ?> · App ID <?php echo htmlspecialchars($video_zego_app_id, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?><?php if ($video_zego_server_url !== ''): ?> · <?php echo htmlspecialchars($video_zego_server_url, ENT_QUOTES, 'UTF-8'); ?><?php endif; ?></div>
+                        <?php if (!empty($video_meeting_settings['updated_at'])): ?><small class="text-muted d-block mt-2">Database settings last saved <?php echo htmlspecialchars((string) $video_meeting_settings['updated_at'], ENT_QUOTES, 'UTF-8'); ?>.</small><?php elseif (!$video_meeting_settings_ready || empty($video_meeting_settings)): ?><small class="text-muted d-block mt-2">The displayed values are coming from the existing server configuration until they are saved here.</small><?php endif; ?>
+                    </div>
+                    <form method="POST" autocomplete="off">
+                        <input type="hidden" name="action" value="update_live_video_settings">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+                        <fieldset <?php echo !$video_meeting_settings_ready ? 'disabled' : ''; ?>>
+                            <div class="row g-3">
+                                <div class="col-12"><h3 class="h5 mb-0">Server 1</h3><p class="text-muted mb-0">Used by scheduled school meetings.</p></div>
+                                <div class="col-12 col-md-6"><label class="form-label" for="livekitUrl">Server URL</label><input class="form-control" type="url" id="livekitUrl" name="livekit_url" value="<?php echo htmlspecialchars($video_livekit_url, ENT_QUOTES, 'UTF-8'); ?>" placeholder="wss://your-project.example"></div>
+                                <div class="col-12 col-md-6"><label class="form-label" for="livekitApiKey">API key</label><input class="form-control" type="text" id="livekitApiKey" name="livekit_api_key" value="<?php echo htmlspecialchars($video_livekit_api_key, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Enter Server 1 API key"></div>
+                                <div class="col-12"><label class="form-label" for="livekitApiSecret">API secret</label><input class="form-control" type="password" id="livekitApiSecret" name="livekit_api_secret" value="" autocomplete="new-password" placeholder="<?php echo $video_livekit_secret_configured ? 'Leave blank to keep the current secret' : 'Enter Server 1 API secret'; ?>"><div class="form-text">The current secret is never sent back to this form.</div></div>
+                                <div class="col-12"><label class="form-check-label"><input class="form-check-input me-2" type="checkbox" name="clear_livekit_credentials" value="1">Clear all Server 1 credentials</label></div>
+
+                                <div class="col-12 mt-4"><h3 class="h5 mb-0">Server 2</h3><p class="text-muted mb-0">Used by the Live Room. The server URL is optional for this web setup but is saved with the server details.</p></div>
+                                <div class="col-12 col-md-4"><label class="form-label" for="zegoAppId">App ID</label><input class="form-control" type="text" inputmode="numeric" pattern="[0-9]*" id="zegoAppId" name="zego_app_id" value="<?php echo htmlspecialchars($video_zego_app_id, ENT_QUOTES, 'UTF-8'); ?>" placeholder="Enter Server 2 App ID"></div>
+                                <div class="col-12 col-md-8"><label class="form-label" for="zegoServerUrl">Server URL (optional)</label><input class="form-control" type="url" id="zegoServerUrl" name="zego_server_url" value="<?php echo htmlspecialchars($video_zego_server_url, ENT_QUOTES, 'UTF-8'); ?>" placeholder="wss://your-project-api.example/ws"></div>
+                                <div class="col-12"><label class="form-label" for="zegoServerSecret">Server secret</label><input class="form-control" type="password" id="zegoServerSecret" name="zego_server_secret" value="" autocomplete="new-password" placeholder="<?php echo $video_zego_secret_configured ? 'Leave blank to keep the current secret' : 'Enter the 32-character Server 2 secret'; ?>"><div class="form-text">PHP uses this secret to generate short-lived room tokens.</div></div>
+                                <div class="col-12"><label class="form-check-label"><input class="form-check-input me-2" type="checkbox" name="clear_zego_credentials" value="1">Clear all Server 2 credentials</label></div>
+                                <div class="col-12"><button class="btn btn-primary" type="submit"><span class="material-symbols-outlined align-middle me-1" aria-hidden="true">save</span>Save video settings</button></div>
+                            </div>
+                        </fieldset>
+                    </form>
                 </div>
             </div>
 
@@ -2297,7 +2537,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                         <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #e8eaed;">
                             <div style="margin-bottom: 12px;">
                                 <button type="button" class="btn btn-secondary" style="width: 100%;">
-                                    <i class="fas fa-trash"></i> Clear Backups
+                                    <span class="material-symbols-outlined" aria-hidden="true">delete</span> Clear Backups
                                 </button>
                             </div>
                             <div>
@@ -2495,7 +2735,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                         </div>
                         <div>
                             <button type="submit" class="btn btn-primary" style="width: 100%;">
-                                <i class="fas fa-save"></i> Save Changes
+                                <span class="material-symbols-outlined" aria-hidden="true">save</span> Save Changes
                             </button>
                         </div>
                     </div>
@@ -2616,29 +2856,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                         <!-- Environment Selection -->
                         <div class="card mb-4">
                             <div class="card-header">
-                                <i class="fas fa-cog me-2"></i> Environment
+                                <span class="material-symbols-outlined me-2" aria-hidden="true">settings</span> Environment
                             </div>
                             <div class="card-body" style="background: var(--bg-color); padding: 20px;">
                                 <div class="row">
                                     <div class="col-md-6">
-                                        <div class="card p-3" style="border: 2px solid <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'sandbox' ? '#007bff' : '#e0e0e0'; ?>; cursor: pointer;" id="sandboxCard" onclick="selectMpesaEnvironment('sandbox')">
+                                        <div class="card p-3 <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'sandbox' ? 'active-environment' : ''; ?>" style="border: 2px solid <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'sandbox' ? '#007bff' : '#e0e0e0'; ?>; cursor: pointer;" id="sandboxCard" onclick="selectMpesaEnvironment('sandbox')">
                                             <div class="form-check">
                                                 <input class="form-check-input" type="radio" name="environment" value="sandbox" id="sandboxEnv" <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'sandbox' ? 'checked' : ''; ?>>
                                                 <label class="form-check-label" for="sandboxEnv">
                                                     <strong>Sandbox</strong>
                                                     <br><small class="text-muted">For testing and development</small>
                                                 </label>
+                                                <span class="environment-active-indicator"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Active</span>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="col-md-6">
-                                        <div class="card p-3" style="border: 2px solid <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'production' ? '#007bff' : '#e0e0e0'; ?>; cursor: pointer;" id="productionCard" onclick="selectMpesaEnvironment('production')">
+                                        <div class="card p-3 <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'production' ? 'active-environment' : ''; ?>" style="border: 2px solid <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'production' ? '#007bff' : '#e0e0e0'; ?>; cursor: pointer;" id="productionCard" onclick="selectMpesaEnvironment('production')">
                                             <div class="form-check">
                                                 <input class="form-check-input" type="radio" name="environment" value="production" id="productionEnv" <?php echo ($mpesa_settings['environment'] ?? 'sandbox') === 'production' ? 'checked' : ''; ?>>
                                                 <label class="form-check-label" for="productionEnv">
                                                     <strong>Production</strong>
                                                     <br><small class="text-muted">For live payments</small>
                                                 </label>
+                                                <span class="environment-active-indicator"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Active</span>
                                             </div>
                                         </div>
                                     </div>
@@ -2866,7 +3108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
                                 </div>
                                 <div>
                                     <button type="submit" class="btn btn-primary" style="width: 100%;">
-                                        <i class="fas fa-save"></i> Save Changes
+                                        <span class="material-symbols-outlined" aria-hidden="true">save</span> Save Changes
                                     </button>
                                 </div>
                             </div>
@@ -3216,6 +3458,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
         function selectMpesaEnvironment(env) {
             document.getElementById('sandboxEnv').checked = (env === 'sandbox');
             document.getElementById('productionEnv').checked = (env === 'production');
+            document.getElementById('sandboxCard').classList.toggle('active-environment', env === 'sandbox');
+            document.getElementById('productionCard').classList.toggle('active-environment', env === 'production');
 
             if (env === 'sandbox') {
                 document.getElementById('sandboxCard').style.borderColor = '#007bff';
@@ -3243,7 +3487,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
             
             const btn = event.target;
             const originalText = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Creating Backup...';
+            btn.innerHTML = '<span class="material-symbols-outlined me-2 rotating-icon" aria-hidden="true">progress_activity</span> Creating Backup...';
             btn.disabled = true;
             
             fetch('backup.php?ajax=1', {
@@ -3276,7 +3520,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['action']) && $_GET['ac
 
             const btn = event.target;
             const originalText = btn.innerHTML;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i> Clearing Backups...';
+            btn.innerHTML = '<span class="material-symbols-outlined me-2 rotating-icon" aria-hidden="true">progress_activity</span> Clearing Backups...';
             btn.disabled = true;
 
             fetch('backup.php?ajax=1&action=clear', {

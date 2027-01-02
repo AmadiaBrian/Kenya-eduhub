@@ -57,6 +57,7 @@
             .guide-section { padding: 16px; }
             .guide-cards { grid-template-columns: 1fr; }
             .guide-nav-links { grid-template-columns: 1fr; }
+            body.examiner-help-page .kenya-eduhub-footer-unique-2026 .kenya-eduhub-footer-text-unique-2026 { flex-direction: row !important; flex-wrap: nowrap !important; justify-content: center; gap: 2px !important; white-space: nowrap; font-size: clamp(9px, 2.6vw, 12px); }
         }
     </style>
 </head>

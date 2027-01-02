@@ -126,6 +126,7 @@ if (is_file($supportGuideRenderer) && is_readable($supportGuideRenderer)) {
         .teacher-support-links a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #dadce0; border-radius: 20px; color: #1a73e8; text-decoration: none; }
         .teacher-support-links a:hover { background: #e8eaed; }
         @media (max-width: 768px) { .teacher-support-main { margin-left: 0; padding: 20px 14px 32px; } }
+        @media (max-width: 480px) { .teacher-support-main + .kenya-eduhub-footer-unique-2026 .kenya-eduhub-footer-text-unique-2026 { flex-direction: row !important; flex-wrap: nowrap !important; justify-content: center; gap: 2px !important; white-space: nowrap; font-size: clamp(9px, 2.6vw, 12px); } }
     </style>
 </head>
 <body>

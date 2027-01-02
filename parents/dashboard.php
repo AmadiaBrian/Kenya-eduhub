@@ -136,39 +136,45 @@ try {
     
     foreach ($stats_children as $child) {
         $child_id = $child['id'];
-        $classStmt = $pdo->prepare(
-            "SELECT class_id FROM student_enrollments se
-             JOIN academic_years ay ON ay.id = se.academic_year_id
-             WHERE se.school_id = ? AND se.student_id = ? AND ay.year = ? LIMIT 1"
+        // Include this enrollment year's balance and each earlier enrolled year.
+        // Use the class recorded for each year so promotion does not move old fees.
+        $enrollmentStmt = $pdo->prepare(
+            "SELECT ay.year, se.class_id
+             FROM student_enrollments se
+             JOIN academic_years ay ON ay.id = se.academic_year_id AND ay.school_id = se.school_id
+             WHERE se.school_id = ? AND se.student_id = ? AND ay.year <= ?
+             ORDER BY ay.year"
         );
-        $classStmt->execute([$school_id, $child_id, $dashboard_year]);
-        $yearClassId = $classStmt->fetchColumn();
-        $class_id = ($yearClassId !== false && $yearClassId !== null) ? (int)$yearClassId : (int)$child['class_id'];
-
-        $feeRows = [];
-        if ($class_id) {
-            $feeStmt = $pdo->prepare("SELECT term, fee_type, amount FROM fee_structure WHERE school_id = ? AND class_id = ? AND year = ?");
-            $feeStmt->execute([$school_id, $class_id, $dashboard_year]);
-            $feeRows = $feeStmt->fetchAll(PDO::FETCH_ASSOC);
-        }
-        $paymentStmt = $pdo->prepare("SELECT term, fee_type, amount FROM fee_payments WHERE student_id = ? AND year = ? AND status = 'completed'");
-        $paymentStmt->execute([$child_id, $dashboard_year]);
-        $paymentRows = $paymentStmt->fetchAll(PDO::FETCH_ASSOC);
-        $configuredTypes = [];
-        $totalFees = 0.0;
-        $totalPaid = 0.0;
-        foreach ($feeRows as $feeRow) {
-            $configuredTypes[$feeRow['term']][$feeRow['fee_type']] = true;
-            $totalFees += (float)$feeRow['amount'];
-        }
-        foreach ($paymentRows as $paymentRow) {
-            $paymentType = $paymentRow['fee_type'] ?? 'Tuition';
-            if (isset($configuredTypes[$paymentRow['term']][$paymentType])) {
-                $totalPaid += (float)$paymentRow['amount'];
+        $enrollmentStmt->execute([$school_id, $child_id, $dashboard_year]);
+        $enrollmentsForBalance = $enrollmentStmt->fetchAll(PDO::FETCH_ASSOC);
+        $cumulativeBalance = 0.0;
+        foreach ($enrollmentsForBalance as $enrollment) {
+            if (empty($enrollment['class_id'])) {
+                continue;
             }
+            $balanceYear = (int)$enrollment['year'];
+            $feeStmt = $pdo->prepare("SELECT term, fee_type, amount FROM fee_structure WHERE school_id = ? AND class_id = ? AND year = ?");
+            $feeStmt->execute([$school_id, (int)$enrollment['class_id'], $balanceYear]);
+            $feeRows = $feeStmt->fetchAll(PDO::FETCH_ASSOC);
+            $paymentStmt = $pdo->prepare("SELECT term, fee_type, amount FROM fee_payments WHERE student_id = ? AND year = ? AND status = 'completed'");
+            $paymentStmt->execute([$child_id, $balanceYear]);
+            $paymentRows = $paymentStmt->fetchAll(PDO::FETCH_ASSOC);
+            $configuredTypes = [];
+            $yearFees = 0.0;
+            $yearPaid = 0.0;
+            foreach ($feeRows as $feeRow) {
+                $configuredTypes[$feeRow['term']][$feeRow['fee_type']] = true;
+                $yearFees += (float)$feeRow['amount'];
+            }
+            foreach ($paymentRows as $paymentRow) {
+                $paymentType = $paymentRow['fee_type'] ?? 'Tuition';
+                if (isset($configuredTypes[$paymentRow['term']][$paymentType])) {
+                    $yearPaid += (float)$paymentRow['amount'];
+                }
+            }
+            $cumulativeBalance += $yearFees - $yearPaid;
         }
-        $balance = $totalFees - $totalPaid;
-        $stats['total_fees_due'] += max(0, $balance);
+        $stats['total_fees_due'] += max(0, $cumulativeBalance);
         
         $attendanceStmt = $pdo->prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) AS present FROM attendance WHERE student_id = ? AND YEAR(date) = ?");
         $attendanceStmt->execute([$child_id, $dashboard_year]);
@@ -416,7 +422,7 @@ try {
             padding: 20px 22px;
             border: 1px solid #dadce0;
             border-radius: 12px;
-            background: #fff;
+            background: var(--bg-color);
             box-shadow: 0 1px 2px rgba(60, 64, 67, .08);
         }
 

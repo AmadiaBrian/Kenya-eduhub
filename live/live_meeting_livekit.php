@@ -20,6 +20,21 @@ if (is_file($liveKitPrivateConfigFile)) {
     }
 }
 
+// Admin-managed database settings take precedence once the migration and
+// Admin Settings save are complete. Keep environment/private-file fallback
+// until a database row exists so current meetings continue to work.
+if (isset($pdo) && $pdo instanceof PDO) {
+    try {
+        $liveKitDatabaseSettings = $pdo->query('SELECT livekit_url, livekit_api_key, livekit_api_secret FROM admin_live_video_settings WHERE id = 1 LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+        if (is_array($liveKitDatabaseSettings)) {
+            $liveKitConfig['url'] = trim((string) ($liveKitDatabaseSettings['livekit_url'] ?? ''));
+            $liveKitConfig['api_key'] = trim((string) ($liveKitDatabaseSettings['livekit_api_key'] ?? ''));
+            $liveKitConfig['api_secret'] = trim((string) ($liveKitDatabaseSettings['livekit_api_secret'] ?? ''));
+        }
+    } catch (Throwable $e) {
+        // The migration is applied manually; keep legacy settings usable until then.
+    }
+}
 if (!defined('LIVEKIT_URL')) {
     define('LIVEKIT_URL', $liveKitConfig['url']);
 }

@@ -246,7 +246,7 @@ $school_sidebar_route_base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRI
                 </summary>
                 <div class="sidebar-links">
                     <?php foreach ($group['links'] as $link): ?>
-                        <a class="nav-link<?php echo $current_sidebar_page === $link['page'] ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($school_sidebar_route_base . $link['page'], ENT_QUOTES, 'UTF-8'); ?>"<?php echo $current_sidebar_page === $link['page'] ? ' aria-current="page"' : ''; ?>>
+                        <a class="nav-link<?php echo $current_sidebar_page === $link['page'] ? ' active' : ''; ?>" href="<?php echo htmlspecialchars($school_sidebar_route_base . ($link['href'] ?? $link['page']), ENT_QUOTES, 'UTF-8'); ?>"<?php echo $current_sidebar_page === $link['page'] ? ' aria-current="page"' : ''; ?>>
                             <span class="material-symbols-outlined" aria-hidden="true"><?php echo htmlspecialchars($link['icon'], ENT_QUOTES, 'UTF-8'); ?></span>
                             <?php echo htmlspecialchars($link['label'], ENT_QUOTES, 'UTF-8'); ?>
                         </a>

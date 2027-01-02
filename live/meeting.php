@@ -5,6 +5,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/live_meeting_livekit.php';
+require_once __DIR__ . '/zego_meeting_zego.php';
 
 $meetingId = filter_var($_GET['id'] ?? $_POST['meeting_id'] ?? null, FILTER_VALIDATE_INT);
 if (!$meetingId) {
@@ -29,6 +30,10 @@ if (!$meeting) {
     exit;
 }
 $failureMessage = '';
+$teacherMeetingJoinable = (string)($meeting['created_by_type'] ?? '') !== 'teacher'
+    || ((string)($meeting['approval_status'] ?? '') === 'approved' && (string)($meeting['status'] ?? '') === 'live');
+$isServer2Meeting = (string) ($meeting['provider'] ?? 'livekit') === 'zego';
+$meetingServerConfigured = $isServer2Meeting ? zegoMeetingIsConfigured() : liveMeetingIsConfigured();
 $inviteRecord = null;
 $inviteToken = trim((string) ($_GET['invite'] ?? $_POST['invite'] ?? ''));
 if ($inviteToken !== '' && preg_match('/^[a-f0-9]{64}$/i', $inviteToken)) {
@@ -63,8 +68,9 @@ if (!$participant && !empty($_SESSION['teacher_id']) && !empty($_SESSION['teache
         $stmt->execute([(int) $_SESSION['teacher_id'], (string) $_SESSION['teacher_session_token'], $schoolId]);
         $teacher = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($teacher) {
-            $teacherAllowed = $meeting['audience_type'] === 'school_staff';
-            if (!$teacherAllowed && in_array($meeting['audience_type'], ['class_students', 'class_parents'], true)) {
+            $teacherAllowed = $meeting['audience_type'] === 'school_staff'
+                || (($meeting['created_by_type'] ?? '') === 'teacher' && (int)($meeting['created_by_id'] ?? 0) === (int)$teacher['id'] && $teacherMeetingJoinable);
+            if (!$teacherAllowed && in_array($meeting['audience_type'], ['class_students', 'class_parents', 'stream_students'], true)) {
                 if ($teacher['teacher_type'] === 'class_teacher' && (int) $teacher['class_id'] === (int) $meeting['class_id'] && (empty($meeting['stream_id']) || (int) $teacher['stream_id'] === (int) $meeting['stream_id'])) {
                     $teacherAllowed = true;
                 } elseif ($teacher['teacher_type'] === 'subject_teacher') {
@@ -87,9 +93,19 @@ if (!$participant && !empty($_SESSION['parent_id']) && !empty($_SESSION['parent_
         $stmt = $pdo->prepare("SELECT p.id, p.school_id, CONCAT_WS(' ', p.first_name, p.last_name) AS full_name FROM parent_sessions ps JOIN parents p ON p.id = ps.parent_id WHERE ps.parent_id = ? AND ps.session_token = ? AND ps.expires_at > NOW() AND p.school_id = ? LIMIT 1");
         $stmt->execute([(int) $_SESSION['parent_id'], (string) $_SESSION['parent_session_token'], $schoolId]);
         $parent = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($parent) {
+        if ($parent && $teacherMeetingJoinable) {
             $parentAllowed = $meeting['audience_type'] === 'school_parents';
-            if (!$parentAllowed && $meeting['audience_type'] === 'class_parents') {
+            if (!$parentAllowed && $meeting['audience_type'] === 'school_students') {
+                $stmt = $pdo->prepare("SELECT 1 FROM student_parents sp JOIN students s ON s.id = sp.student_id WHERE sp.parent_id = ? AND s.school_id = ? AND s.status = 'active' LIMIT 1");
+                $stmt->execute([(int)$parent['id'], $schoolId]);
+                $parentAllowed = (bool)$stmt->fetchColumn();
+            }
+            if (!$parentAllowed && $meeting['audience_type'] === 'selected_students') {
+                $stmt = $pdo->prepare("SELECT 1 FROM school_live_meeting_invites mi JOIN student_parents sp ON sp.student_id = mi.invitee_id JOIN students s ON s.id = sp.student_id WHERE mi.meeting_id = ? AND mi.invitee_type = 'student' AND mi.status = 'invited' AND sp.parent_id = ? AND s.school_id = ? AND s.status = 'active' LIMIT 1");
+                $stmt->execute([(int)$meetingId, (int)$parent['id'], $schoolId]);
+                $parentAllowed = (bool)$stmt->fetchColumn();
+            }
+            if (!$parentAllowed && in_array($meeting['audience_type'], ['class_parents', 'class_students', 'stream_students'], true)) {
                 $sql = "SELECT 1 FROM student_parents sp JOIN students s ON s.id = sp.student_id WHERE sp.parent_id = ? AND s.school_id = ? AND s.class_id = ? AND s.status = 'active'";
                 $params = [(int) $parent['id'], $schoolId, (int) $meeting['class_id']];
                 if (!empty($meeting['stream_id'])) {
@@ -110,15 +126,23 @@ if (!$participant && !empty($_SESSION['parent_id']) && !empty($_SESSION['parent_
     }
 }
 
-if (!$participant && !empty($_SESSION['user_id']) && $meeting['audience_type'] === 'class_students') {
+if (!$participant && $teacherMeetingJoinable && !empty($_SESSION['user_id']) && in_array($meeting['audience_type'], ['class_students','stream_students','school_students','selected_students'], true)) {
     try {
         $stmt = $pdo->prepare("SELECT u.id, u.name, sa.student_id FROM school_student_accounts sa JOIN users u ON u.id = sa.user_id WHERE sa.user_id = ? AND sa.school_id = ? AND sa.status = 'active' AND u.role = 'user' LIMIT 1");
         $stmt->execute([(int) $_SESSION['user_id'], $schoolId]);
         $studentAccount = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($studentAccount) {
-            $stmt = $pdo->prepare("SELECT s.id FROM students s WHERE s.id = ? AND s.school_id = ? AND s.class_id = ? AND s.status = 'active' AND (? IS NULL OR s.stream_id = ?) LIMIT 1");
-            $streamId = !empty($meeting['stream_id']) ? (int) $meeting['stream_id'] : null;
-            $stmt->execute([(int) $studentAccount['student_id'], $schoolId, (int) $meeting['class_id'], $streamId, $streamId]);
+            if ($meeting['audience_type'] === 'selected_students') {
+                $stmt = $pdo->prepare("SELECT s.id FROM students s JOIN school_live_meeting_invites mi ON mi.invitee_id=s.id AND mi.meeting_id=? AND mi.invitee_type='student' AND mi.status='invited' WHERE s.id=? AND s.school_id=? AND s.status='active' LIMIT 1");
+                $stmt->execute([(int)$meetingId, (int)$studentAccount['student_id'], $schoolId]);
+            } elseif ($meeting['audience_type'] === 'school_students') {
+                $stmt = $pdo->prepare("SELECT s.id FROM students s WHERE s.id=? AND s.school_id=? AND s.status='active' LIMIT 1");
+                $stmt->execute([(int)$studentAccount['student_id'], $schoolId]);
+            } else {
+                $stmt = $pdo->prepare("SELECT s.id FROM students s WHERE s.id = ? AND s.school_id = ? AND s.class_id = ? AND s.status = 'active' AND (? IS NULL OR s.stream_id = ?) LIMIT 1");
+                $streamId = !empty($meeting['stream_id']) ? (int) $meeting['stream_id'] : null;
+                $stmt->execute([(int) $studentAccount['student_id'], $schoolId, (int) $meeting['class_id'], $streamId, $streamId]);
+            }
             if ($stmt->fetchColumn()) {
                 $participant = ['type' => 'student', 'id' => (int) $studentAccount['student_id'], 'name' => (string) $studentAccount['name']];
             }
@@ -177,19 +201,24 @@ if ($csrfToken === '') {
     $_SESSION['live_meeting_csrf'] = $csrfToken;
 }
 $liveKitToken = null;
+$zegoToken = null;
 $attendanceId = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['join_meeting']) && $participant && !$failureMessage) {
     if (!hash_equals($csrfToken, (string) ($_POST['csrf_token'] ?? ''))) {
         $failureMessage = 'Your session expired. Refresh the page and try again.';
         $participant = null;
-    } elseif (!liveMeetingIsConfigured()) {
-        $failureMessage = 'The meeting service is not configured yet. Ask the school administrator to configure the LiveKit server URL and credentials.';
+    } elseif (!$meetingServerConfigured) {
+        $failureMessage = ($isServer2Meeting ? 'Server 2' : 'Server 1') . ' is not configured. Ask the school administrator to check Admin Settings.';
     }
 }
-if ($participant && !$failureMessage && liveMeetingIsConfigured()) {
+if ($participant && !$failureMessage && $meetingServerConfigured) {
     try {
         $participantIdentity = (string) ($participant['identity'] ?? ($participant['type'] . '-' . (int) $participant['id']));
-        $liveKitToken = createLiveMeetingToken((string) $meeting['provider_room_name'], $participantIdentity, (string) $participant['name'], true, $isHost);
+        if ($isServer2Meeting) {
+            $zegoToken = createZegoToken04((int) $zegoConfig['app_id'], $participantIdentity, (string) $zegoConfig['server_secret'], 3600);
+        } else {
+            $liveKitToken = createLiveMeetingToken((string) $meeting['provider_room_name'], $participantIdentity, (string) $participant['name'], true, $isHost);
+        }
         $stmt = $pdo->prepare('INSERT INTO school_live_meeting_attendance (meeting_id, participant_type, participant_id, participant_identity, participant_name, joined_at) VALUES (?, ?, ?, ?, ?, NOW())');
         $stmt->execute([(int) $meetingId, (string) $participant['type'], (int) $participant['id'], $participantIdentity, (string) $participant['name']]);
         $attendanceId = (int) $pdo->lastInsertId();
@@ -201,11 +230,24 @@ if ($participant && !$failureMessage && liveMeetingIsConfigured()) {
     } catch (Throwable $e) {
         error_log('Live meeting token or attendance creation failed: ' . $e->getMessage());
         $liveKitToken = null;
-        $failureMessage = 'The live meeting could not start. Check LiveKit configuration and try again.';
+        $zegoToken = null;
+        $failureMessage = 'The live meeting could not start. Check the selected server settings and try again.';
     }
 }
+$meetingTokenReady = $isServer2Meeting ? $zegoToken !== null : $liveKitToken !== null;
 
 $appRootPath = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/live/meeting.php')))), '/');
+$meetingBackRole = (string) ($participant['type'] ?? '');
+if ($meetingBackRole === '' && !empty($_SESSION['parent_id'])) {
+    $meetingBackRole = 'parent';
+}
+$meetingBackPath = match ($meetingBackRole) {
+    'school' => '/schools/meetings',
+    'parent' => '/parents/meetings',
+    'teacher' => '/teachers/dashboard',
+    'student' => '/dashboard/dashboard',
+    default => '/',
+};
 ?>
 <!doctype html>
 <html lang="en">
@@ -233,6 +275,7 @@ $appRootPath = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['
         .meeting-button:hover { background: #cf6218; }
         .meeting-error { padding: 12px 14px; border: 1px solid #5a302c; border-radius: 10px; background: #2c1c1b; color: #f6b9b3; line-height: 1.5; }
         .meeting-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; min-height: calc(100vh - 145px); }
+        .server2-meeting-room { width: 100%; height: min(80vh, 900px); min-height: 560px; overflow: hidden; border: 1px solid #343941; border-radius: 14px; background: #1a1d23; }
         .meeting-stage { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
         .meeting-grid { flex: 1; min-height: 320px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-content: center; gap: 12px; }
         .meeting-tile { position: relative; min-height: 210px; overflow: hidden; border: 1px solid #353a43; border-radius: 14px; background: #20242b; }
@@ -253,21 +296,24 @@ $appRootPath = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['
         .meeting-chat-form button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: #e87524; color: #fff; cursor: pointer; }
         .meeting-footer { padding: 10px; color: #9298a2; font-size: 11px; text-align: center; }
         @media(max-width:850px) { .meeting-layout { grid-template-columns: 1fr; } .meeting-chat-list { max-height: 260px; } }
-        @media(max-width:560px) { .meeting-topbar { padding: 10px 12px; } .meeting-content { padding: 12px; } .meeting-grid { min-height: 230px; } .meeting-tile, .meeting-tile video { min-height: 190px; } .meeting-setup, .meeting-status-card { margin-top: 4vh; padding: 19px 15px; } .meeting-controls button { flex: 1 1 42%; } }
+        @media(max-width:560px) { .meeting-topbar { padding: 10px 12px; } .meeting-content { padding: 12px; } .meeting-grid { min-height: 230px; } .meeting-tile, .meeting-tile video { min-height: 190px; } .server2-meeting-room { height: 78vh; min-height: 520px; } .meeting-setup, .meeting-status-card { margin-top: 4vh; padding: 19px 15px; } .meeting-controls button { flex: 1 1 42%; } }
     </style>
 </head>
 <body>
 <div class="meeting-shell">
     <header class="meeting-topbar">
         <div class="meeting-title"><h1><?php echo htmlspecialchars($meeting['title'], ENT_QUOTES, 'UTF-8'); ?></h1><div class="meeting-subtitle"><?php echo htmlspecialchars(date('M j, Y · g:i a', strtotime($meeting['starts_at'])) . '–' . date('g:i a', strtotime($meeting['ends_at'])), ENT_QUOTES, 'UTF-8'); ?></div></div>
-        <a href="<?php echo htmlspecialchars($appRootPath . '/schools/meetings', ENT_QUOTES, 'UTF-8'); ?>">Close</a>
+        <a href="<?php echo htmlspecialchars($appRootPath . $meetingBackPath, ENT_QUOTES, 'UTF-8'); ?>">Close</a>
     </header>
     <main class="meeting-content">
         <?php if ($failureMessage): ?>
-            <section class="meeting-status-card"><h2>Meeting not ready</h2><div class="meeting-error"><?php echo htmlspecialchars($failureMessage, ENT_QUOTES, 'UTF-8'); ?></div><?php if ($inviteRecord && !$participant && $meeting['status'] !== 'cancelled' && $meeting['status'] !== 'ended' && $nowTimestamp <= $endTimestamp + 1800 && $nowTimestamp >= $startTimestamp - 1800 && liveMeetingIsConfigured()): ?><form method="post" class="meeting-setup"><input type="hidden" name="meeting_id" value="<?php echo (int) $meetingId; ?>"><input type="hidden" name="invite" value="<?php echo htmlspecialchars($inviteToken, ENT_QUOTES, 'UTF-8'); ?>"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>"><label for="guestName">Your name</label><input class="form-control" id="guestName" name="participant_name" maxlength="100" required autocomplete="name" placeholder="Enter your name"><button class="meeting-button" type="submit" name="join_meeting" value="1">Join meeting</button></form><?php endif; ?></section>
-        <?php elseif (!$liveKitToken): ?>
-            <section class="meeting-status-card"><h2>Live meeting service setup needed</h2><p>Live video uses LiveKit Cloud. Set <code>LIVEKIT_URL</code>, <code>LIVEKIT_API_KEY</code>, and <code>LIVEKIT_API_SECRET</code> as server environment variables, then reload this page.</p><?php if ($isGuest): ?><form method="post" class="meeting-setup"><input type="hidden" name="meeting_id" value="<?php echo (int) $meetingId; ?>"><input type="hidden" name="invite" value="<?php echo htmlspecialchars($inviteToken, ENT_QUOTES, 'UTF-8'); ?>"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>"><label for="guestName">Your name</label><input class="form-control" id="guestName" name="participant_name" maxlength="100" required autocomplete="name" placeholder="Enter your name"><button class="meeting-button" type="submit" name="join_meeting" value="1">Join meeting</button></form><?php else: ?><form method="post" class="meeting-setup"><input type="hidden" name="meeting_id" value="<?php echo (int) $meetingId; ?>"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>"><button class="meeting-button" type="submit" name="join_meeting" value="1">Connect to meeting</button></form><?php endif; ?></section>
+            <section class="meeting-status-card"><h2>Meeting not ready</h2><div class="meeting-error"><?php echo htmlspecialchars($failureMessage, ENT_QUOTES, 'UTF-8'); ?></div><?php if ($inviteRecord && !$participant && $meeting['status'] !== 'cancelled' && $meeting['status'] !== 'ended' && $nowTimestamp <= $endTimestamp + 1800 && $nowTimestamp >= $startTimestamp - 1800 && $meetingServerConfigured): ?><form method="post" class="meeting-setup"><input type="hidden" name="meeting_id" value="<?php echo (int) $meetingId; ?>"><input type="hidden" name="invite" value="<?php echo htmlspecialchars($inviteToken, ENT_QUOTES, 'UTF-8'); ?>"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>"><label for="guestName">Your name</label><input class="form-control" id="guestName" name="participant_name" maxlength="100" required autocomplete="name" placeholder="Enter your name"><button class="meeting-button" type="submit" name="join_meeting" value="1">Join meeting</button></form><?php endif; ?></section>
+        <?php elseif (!$meetingTokenReady): ?>
+            <section class="meeting-status-card"><h2>Live meeting setup needed</h2><p>Server <?php echo $isServer2Meeting ? '2' : '1'; ?> is not configured in Admin Settings. Ask the school administrator to save its credentials before joining.</p><?php if ($isGuest): ?><form method="post" class="meeting-setup"><input type="hidden" name="meeting_id" value="<?php echo (int) $meetingId; ?>"><input type="hidden" name="invite" value="<?php echo htmlspecialchars($inviteToken, ENT_QUOTES, 'UTF-8'); ?>"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>"><label for="guestName">Your name</label><input class="form-control" id="guestName" name="participant_name" maxlength="100" required autocomplete="name" placeholder="Enter your name"><button class="meeting-button" type="submit" name="join_meeting" value="1">Join meeting</button></form><?php else: ?><form method="post" class="meeting-setup"><input type="hidden" name="meeting_id" value="<?php echo (int) $meetingId; ?>"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>"><button class="meeting-button" type="submit" name="join_meeting" value="1">Connect to meeting</button></form><?php endif; ?></section>
         <?php else: ?>
+            <?php if ($isServer2Meeting): ?>
+                <div id="server2MeetingRoom" class="server2-meeting-room" aria-label="Live video meeting"></div>
+            <?php else: ?>
             <div class="meeting-layout">
                 <section class="meeting-stage" aria-label="Live video meeting">
                     <div class="meeting-grid" id="meetingGrid"><div class="meeting-tile" id="localTile"><video id="localVideo" autoplay muted playsinline aria-label="Your camera preview"></video><div class="meeting-tile-name"><?php echo htmlspecialchars((string) $participant['name'], ENT_QUOTES, 'UTF-8'); ?> (you)</div></div></div>
@@ -276,11 +322,53 @@ $appRootPath = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['
                 </section>
                 <aside class="meeting-chat" aria-label="Live meeting chat"><h2>Live chat</h2><div class="meeting-chat-list" id="chatList" aria-live="polite"></div><form class="meeting-chat-form" id="chatForm"><input id="chatInput" maxlength="500" autocomplete="off" placeholder="Send a message" aria-label="Chat message"><button type="submit" aria-label="Send"><span class="material-symbols-outlined">send</span></button></form></aside>
             </div>
+            <?php endif; ?>
         <?php endif; ?>
     </main>
-    <footer class="meeting-footer">Live audio, video, and chat are provided through the school’s LiveKit meeting room.</footer>
+    <footer class="meeting-footer">Live audio, video, and chat are provided through the selected live server.</footer>
 </div>
-<?php if ($liveKitToken): ?>
+<?php if ($zegoToken): ?>
+<script src="https://unpkg.com/@zegocloud/zego-uikit-prebuilt/zego-uikit-prebuilt.js"></script>
+<script>
+(() => {
+    const appID = <?php echo json_encode((int) $zegoConfig['app_id']); ?>;
+    const token = <?php echo json_encode($zegoToken, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    const roomID = <?php echo json_encode((string) $meeting['provider_room_name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    const userID = <?php echo json_encode($participantIdentity, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    const userName = <?php echo json_encode((string) $participant['name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    const attendanceUrl = <?php echo json_encode($appRootPath . '/live/meeting-attendance'); ?>;
+    let attendanceClosed = false;
+    function closeAttendance() {
+        if (attendanceClosed) return;
+        attendanceClosed = true;
+        const formData = new URLSearchParams({ meeting_id: <?php echo (int) $meetingId; ?>, csrf_token: <?php echo json_encode($csrfToken); ?> });
+        navigator.sendBeacon(attendanceUrl, formData);
+    }
+    if (!window.ZegoUIKitPrebuilt) {
+        document.getElementById('server2MeetingRoom').textContent = 'The live room could not load. Check your internet connection and try again.';
+        return;
+    }
+    window.addEventListener('pagehide', closeAttendance, { once: true });
+    const kitToken = ZegoUIKitPrebuilt.generateKitTokenForProduction(appID, token, roomID, userID, userName);
+    const kit = ZegoUIKitPrebuilt.create(kitToken);
+    kit.joinRoom({
+        container: document.getElementById('server2MeetingRoom'),
+        scenario: { mode: ZegoUIKitPrebuilt.VideoConference },
+        showPreJoinView: true,
+        turnOnCameraWhenJoining: true,
+        turnOnMicrophoneWhenJoining: true,
+        showRoomDetailsButton: true,
+        showUserList: true,
+        showTextChat: true,
+        showScreenSharingButton: true,
+        showLeavingView: true,
+        maxUsers: 100,
+        onLeaveRoom: closeAttendance,
+        sharedLinks: [{ name: 'Join this meeting', url: window.location.href }]
+    });
+})();
+</script>
+<?php elseif ($liveKitToken): ?>
 <script type="module">
     import { Room, RoomEvent, Track } from 'https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.esm.mjs';
     const liveKitUrl = <?php echo json_encode(LIVEKIT_URL); ?>;
@@ -453,7 +541,7 @@ $appRootPath = rtrim(str_replace('\\', '/', dirname(dirname((string) ($_SERVER['
         await room.disconnect();
         const leaveData = new URLSearchParams({ meeting_id: <?php echo (int) $meetingId; ?>, csrf_token: <?php echo json_encode($csrfToken); ?> });
         navigator.sendBeacon(<?php echo json_encode($appRootPath . '/live/meeting-attendance'); ?>, leaveData);
-        window.location.href = <?php echo json_encode($isHost ? $appRootPath . '/schools/meetings' : $appRootPath . '/'); ?>;
+        window.location.href = <?php echo json_encode($appRootPath . $meetingBackPath); ?>;
     }
     document.getElementById('leaveButton').addEventListener('click', leaveMeeting);
     window.addEventListener('pagehide', () => {

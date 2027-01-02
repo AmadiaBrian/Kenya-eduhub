@@ -163,8 +163,8 @@ try {
         }
 
         .status-in-session {
-            background: #e6f4ea;
-            color: #137333;
+            background: #e87524;
+            color: #fff;
         }
 
         .status-holiday {
@@ -256,35 +256,23 @@ try {
         <h1 class="page-title">School Calendar</h1>
         
         <!-- Current Status Card -->
-        <div class="card">
-            <h2 class="card-title">Current School Status</h2>
-            <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 16px;">
-                <span class="status-badge status-<?php echo $calendar_status['school_status']; ?>">
-                    <?php echo ucfirst(str_replace('_', ' ', $calendar_status['school_status'])); ?>
-                </span>
-                <span style="color: #5f6368;">
-                    <?php echo date('F j, Y'); ?>
-                </span>
-            </div>
-            
-            <p style="color: #5f6368; margin-bottom: 8px;">
-                <strong>Current Year:</strong> <?php echo $calendar_status['current_year']; ?>
-            </p>
-            
-            <?php if ($calendar_status['current_term']): ?>
-                <p style="color: #5f6368; margin-bottom: 8px;">
-                    <strong>Current Term:</strong> <?php echo htmlspecialchars($calendar_status['current_term']['term_name']); ?>
-                    (<?php echo date('M j, Y', strtotime($calendar_status['current_term']['start_date'])); ?> - 
-                    <?php echo date('M j, Y', strtotime($calendar_status['current_term']['end_date'])); ?>)
-                </p>
-            <?php endif; ?>
-            
-            <?php if ($calendar_status['current_holiday']): ?>
-                <p style="color: #c5221f; margin-bottom: 8px;">
-                    <strong>Holiday:</strong> <?php echo htmlspecialchars($calendar_status['current_holiday']['holiday_name']); ?>
-                    (<?php echo date('M j, Y', strtotime($calendar_status['current_holiday']['start_date'])); ?> - 
-                    <?php echo date('M j, Y', strtotime($calendar_status['current_holiday']['end_date'])); ?>)
-                </p>
+        <div class="card current-school-status-card" style="background: rgba(255, 107, 53, 0.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: 0 8px 32px rgba(255, 107, 53, 0.3); padding: 40px; min-height: 150px; margin-bottom: 24px;">
+            <h2 class="card-title" style="color: white;">School Session Status</h2>
+            <?php if (!empty($calendar_status['is_holiday'])): ?>
+                <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;">
+                    <span class="material-symbols-outlined" style="color: white; font-size: 32px;">beach_access</span>
+                    <div>
+                        <p style="color: white; font-weight: 600; margin: 0; font-size: 16px;">School is on Holiday</p>
+                        <?php if (!empty($calendar_status['current_holiday'])): ?><p style="color: white; margin: 6px 0 0; font-size: 14px;"><?php echo htmlspecialchars($calendar_status['current_holiday']['holiday_name']); ?> (<?php echo date('M j, Y', strtotime($calendar_status['current_holiday']['start_date'])); ?> - <?php echo date('M j, Y', strtotime($calendar_status['current_holiday']['end_date'])); ?>)</p><?php endif; ?>
+                    </div>
+                </div>
+                <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.3);"><p style="color: white; margin: 0; font-size: 13px;"><span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">schedule</span>Term will resume after the holiday</p><p style="color: white; margin: 8px 0 0; font-size: 13px;"><span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">event</span>Today: <?php echo date('F j, Y'); ?></p></div>
+            <?php elseif (($calendar_status['school_status'] ?? '') === 'break'): ?>
+                <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;"><span class="material-symbols-outlined" style="color: white; font-size: 32px;">event_busy</span><div><p style="color: white; font-weight: 600; margin: 0; font-size: 16px;">School is on Break</p><p style="color: white; margin: 6px 0 0; font-size: 14px;">No active term for the current date</p></div></div>
+                <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.3);"><p style="color: white; margin: 0; font-size: 13px;"><span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">calendar_month</span>Academic Year: <?php echo htmlspecialchars((string)$calendar_status['current_year']); ?></p><p style="color: white; margin: 8px 0 0; font-size: 13px;"><span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">event</span>Today: <?php echo date('F j, Y'); ?></p></div>
+            <?php else: ?>
+                <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;"><span class="material-symbols-outlined" style="color: white; font-size: 32px;">school</span><div><p style="color: white; font-weight: 600; margin: 0; font-size: 16px;">School is in Session</p><?php if (!empty($calendar_status['current_term'])): ?><p style="color: white; margin: 6px 0 0; font-size: 14px;"><?php echo htmlspecialchars($calendar_status['current_term']['term_name']); ?></p><p style="color: white; margin: 4px 0 0; font-size: 13px; opacity: .9;"><?php echo date('M j, Y', strtotime($calendar_status['current_term']['start_date'])); ?> - <?php echo date('M j, Y', strtotime($calendar_status['current_term']['end_date'])); ?></p><?php endif; ?></div></div>
+                <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.3);"><p style="color: white; margin: 0; font-size: 13px;"><span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">calendar_month</span>Academic Year: <?php echo htmlspecialchars((string)$calendar_status['current_year']); ?></p><p style="color: white; margin: 8px 0 0; font-size: 13px;"><span class="material-symbols-outlined" style="vertical-align: middle; margin-right: 8px;">event</span>Today: <?php echo date('F j, Y'); ?></p></div>
             <?php endif; ?>
         </div>
         

@@ -318,3 +318,78 @@ if (isset($pdo, $_SESSION['parent_id'])) {
         }
     }
 </style>
+
+<style id="parent-shared-mobile-layout">
+    @media (max-width: 768px) {
+        .main-content,
+        .support-guide-main {
+            width: 100%;
+            max-width: 100%;
+            margin-left: 0 !important;
+            padding: 18px 14px 28px !important;
+            overflow-x: clip;
+        }
+
+        .main-content h1,
+        .support-guide-main h1 {
+            font-size: clamp(22px, 6vw, 28px);
+            line-height: 1.2;
+        }
+
+        .main-content > .card,
+        .main-content .content-card,
+        .main-content .panel,
+        .main-content .section-card {
+            max-width: 100%;
+            margin-bottom: 16px;
+            border-radius: 14px;
+        }
+
+        .main-content input:not([type="checkbox"]):not([type="radio"]),
+        .main-content select,
+        .main-content textarea {
+            max-width: 100%;
+            min-height: 42px;
+            font-size: 16px;
+        }
+
+        .main-content textarea { min-height: 96px; }
+
+        .main-content .table-responsive,
+        .main-content .table-wrap,
+        .main-content .table-container {
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .main-content .table-responsive > table,
+        .main-content .table-wrap > table,
+        .main-content .table-container > table {
+            min-width: 620px;
+        }
+
+        .main-content .action-buttons,
+        .main-content .form-actions,
+        .main-content .quick-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .main-content .action-buttons .btn,
+        .main-content .form-actions .btn,
+        .main-content .quick-actions .btn {
+            max-width: 100%;
+            white-space: normal;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .main-content,
+        .support-guide-main { padding-right: 12px !important; padding-left: 12px !important; }
+        .main-content > .card { padding: 14px; }
+        .main-content .card-title { font-size: 16px; }
+    }
+</style>

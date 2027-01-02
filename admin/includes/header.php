@@ -49,9 +49,6 @@ if (isset($conn) && $conn instanceof mysqli) {
                 <span class="admin-notification-count" aria-hidden="true"><?php echo $admin_sms_alert_count > 99 ? '99+' : $admin_sms_alert_count; ?></span>
             <?php endif; ?>
         </a>
-        <button type="button" class="dark-mode-toggle" onclick="toggleDarkMode()" title="Toggle Dark Mode" aria-label="Toggle dark mode">
-            <span class="material-symbols-outlined">dark_mode</span>
-        </button>
         <details class="admin-profile-menu">
             <summary aria-label="Open admin account menu" title="Account menu">
                 <span class="user-avatar" aria-hidden="true">
@@ -171,7 +168,7 @@ if (isset($conn) && $conn instanceof mysqli) {
         margin-left: auto;
         display: flex;
         align-items: center;
-        gap: 16px;
+        gap: 4px;
     }
 
     .admin-header-action {
@@ -324,6 +321,9 @@ if (isset($conn) && $conn instanceof mysqli) {
         .header {
             padding: 0 16px;
         }
+        .header-left { gap: 4px; }
+        .header-left > .menu-btn { width: 40px; height: 40px; padding: 8px; flex: 0 0 40px; }
+        .header-left > .logo { min-width: 0; }
         .header-right > .dark-mode-toggle { display: none; }
         .admin-profile-popover .admin-mobile-theme-toggle { display: flex; }
     }
@@ -331,10 +331,12 @@ if (isset($conn) && $conn instanceof mysqli) {
 
 <style id="gsc-admin-page-theme">
     body:not(.dark-mode) {
-        background: #f8fafd !important;
+        background: #F0F4F9 !important;
         color: #202124;
         font-family: Roboto, "Google Sans", Arial, sans-serif;
     }
+
+    body:not(.dark-mode) .main-content { background: #F0F4F9 !important; }
 
     .main-content {
         color: var(--text-color, #202124);
@@ -492,6 +494,34 @@ if (isset($conn) && $conn instanceof mysqli) {
 
     .main-content .alert { border-radius: 8px; }
 
+    /* Admin status cards follow the compact homepage hero card proportions. */
+    .main-content .stats-grid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px !important;
+    }
+    .main-content .stats-grid .stat-card {
+        min-width: 0;
+        min-height: 112px;
+        padding: 14px 16px !important;
+        border-radius: 12px !important;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        text-align: left;
+    }
+    .main-content .stats-grid .stat-card h3 { margin: 0 0 3px; font-size: 26px; font-weight: 700; }
+    .main-content .stats-grid .stat-card p { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .45px; }
+    .main-content .stats-grid .stat-card .admin-stat-description { margin-top: 5px; font-size: 12px; font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+    .main-content .stats-grid .stat-card .stat-icon { margin: 0 0 7px; }
+    @media (max-width: 600px) {
+        .main-content .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px !important; }
+        .main-content .stats-grid .stat-card { min-height: 102px; padding: 12px !important; }
+        .main-content .stats-grid .stat-card h3 { font-size: 23px; }
+        .main-content .stats-grid .stat-card .admin-stat-description { font-size: 11px; }
+    }
+
     .dark-mode .main-content .card-header {
         background: transparent !important;
         color: #e8eaed !important;
@@ -516,6 +546,36 @@ if (isset($conn) && $conn instanceof mysqli) {
         }
     }
 </style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const descriptions = {
+        'total users': 'All registered accounts.',
+        'active users': 'Accounts currently enabled.',
+        'inactive users': 'Accounts currently disabled.',
+        'admin users': 'Accounts with admin access.',
+        'total resources': 'Learning files available in the system.',
+        'featured resources': 'Resources highlighted for users.',
+        'total downloads': 'Recorded resource downloads.',
+        'total storage': 'Space used by uploaded resources.',
+        'recent uploads': 'Resources added in the last seven days.',
+        'total schools': 'Schools registered in the system.',
+        'active schools': 'Schools with active accounts.',
+        'total students': 'Student records across schools.',
+        'total teachers': 'Teacher records across schools.'
+    };
+    document.querySelectorAll('.main-content .stats-grid .stat-card').forEach(function (card) {
+        const label = card.querySelector('p');
+        if (!label || card.querySelector('.admin-stat-description')) return;
+        const description = descriptions[label.textContent.trim().toLowerCase()];
+        if (!description) return;
+        const text = document.createElement('span');
+        text.className = 'admin-stat-description';
+        text.textContent = description;
+        card.appendChild(text);
+    });
+});
+</script>
 
 <script>
     function toggleDarkMode() {

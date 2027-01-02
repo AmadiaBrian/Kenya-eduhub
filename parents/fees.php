@@ -156,6 +156,7 @@ try {
             $cumulative_fee_total = 0.0;
             $cumulative_paid_total = 0.0;
             $prior_year_balances = [];
+            $payment_fee_balances = [];
             $balance_years = array_values(array_filter(
                 $fee_year_options,
                 static function ($year) use ($current_year) { return $year <= $current_year; }
@@ -210,6 +211,7 @@ try {
                 }
 
                 $configuredByTerm = [];
+                $paidByTermType = [];
                 $yearFeeSubtotal = 0.0;
                 $yearPaidSubtotal = 0.0;
                 foreach ($yearStructures as $structure) {
@@ -220,7 +222,18 @@ try {
                     $paymentFeeType = $payment['fee_type'] ?? 'Tuition';
                     if (isset($configuredByTerm[$payment['term']][$paymentFeeType])) {
                         $yearPaidSubtotal += (float)$payment['amount'];
+                        $paidByTermType[$payment['term']][$paymentFeeType] = ($paidByTermType[$payment['term']][$paymentFeeType] ?? 0) + (float)$payment['amount'];
                     }
+                }
+                foreach ($yearStructures as $structure) {
+                    $structureType = $structure['fee_type'] ?? 'Tuition';
+                    $structureTerm = (string)$structure['term'];
+                    $payment_fee_balances[] = [
+                        'year' => $balance_year,
+                        'term' => $structureTerm,
+                        'fee_type' => $structureType,
+                        'balance' => (float)$structure['amount'] - (float)($paidByTermType[$structureTerm][$structureType] ?? 0)
+                    ];
                 }
                 $cumulative_fee_total += $yearFeeSubtotal;
                 $cumulative_paid_total += $yearPaidSubtotal;
@@ -237,6 +250,14 @@ try {
             $year_total_fees = $cumulative_fee_total;
             $year_total_paid = $cumulative_paid_total;
             $year_balance = $year_total_fees - $year_total_paid;
+            // Payments must clear the oldest enrolled year's debt first.
+            $payment_year_required = (int)$current_year;
+            foreach ($prior_year_balances as $priorBalance) {
+                if ((float)$priorBalance['balance'] > 0) {
+                    $payment_year_required = (int)$priorBalance['year'];
+                    break;
+                }
+            }
             
             // Calculate fee structure payment status for all fee types
             $fee_structure_status = [];
@@ -276,7 +297,8 @@ try {
                 'year_balance' => $year_balance,
                 'current_year' => $current_year,
                 'prior_year_balances' => $prior_year_balances,
-                'fee_structure_status' => $fee_structure_status
+                'fee_structure_status' => $fee_structure_status,
+                'payment_fee_balances' => $payment_fee_balances
             ];
             
             // Get reminder history for this child
@@ -519,19 +541,27 @@ try {
         
         /* Fee Summary */
         .fee-summary {
+            max-width: 570px;
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 24px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
             margin-bottom: 24px;
         }
         
         .fee-summary-item {
-            text-align: center;
-            padding: 20px;
-            background: #f8f9fa;
-            border-radius: 8px;
+            min-height: 112px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: left;
+            padding: 14px 16px;
+            background: #fff;
+            border-radius: 12px;
             border: 1px solid #e8eaed;
+            box-shadow: 0 1px 2px rgba(60, 64, 67, .08);
+            transition: transform .18s ease, box-shadow .18s ease;
         }
+        .fee-summary-item:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(60, 64, 67, .12); }
         
         .fee-summary-label {
             font-size: 12px;
@@ -540,9 +570,11 @@ try {
         }
         
         .fee-summary-value {
-            font-size: 24px;
-            font-weight: 500;
-            color: #202124;
+            margin-bottom: 3px;
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: 0;
+            color: #FF6B35;
         }
         
         .fee-summary-value.due {
@@ -552,6 +584,8 @@ try {
         .fee-summary-value.paid {
             color: #137333;
         }
+        .fee-summary-item .fee-summary-label:first-child { font-size: 11px; font-weight: 600; letter-spacing: .5px; }
+        .fee-summary-item .fee-summary-label:last-child { margin-top: 5px !important; font-size: 12px !important; line-height: 1.45; }
         
         /* Quick Access */
         .quick-access-grid {
@@ -684,11 +718,34 @@ try {
             
             .main-content {
                 margin-left: 0;
+                padding: 18px 14px 28px;
             }
+
+            .page-title { margin: 0 0 8px; font-size: 24px; text-align: left; }
+            .page-subtitle { margin-bottom: 18px; text-align: left; line-height: 1.45; }
+            .main-content > .card { padding: 16px; margin-bottom: 16px; border-radius: 14px; }
+            .main-content > .card[style*="padding: 0"] { padding: 0 !important; overflow: hidden; }
+            .card-title { margin-bottom: 12px; font-size: 17px; text-align: left; }
+            .filter-group { margin-bottom: 12px; }
+            .form-control { min-height: 44px; border-radius: 12px; }
+            .main-content .btn { min-height: 44px; white-space: normal; }
+            .quick-access-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+            .quick-access-item { min-width: 0; padding: 12px 8px; border: 1px solid #e8eaed; border-radius: 12px; }
+            .quick-access-icon { width: 38px; height: 38px; margin-bottom: 7px; }
+            .quick-access-label { font-size: 11px; }
+            .table-responsive { margin-right: -4px; }
+            .table { min-width: 620px; }
+            .table thead th, .table td { padding: 9px 10px; font-size: 12px; }
+            .main-content > br { display: none; }
             
             .fee-summary {
-                grid-template-columns: repeat(2, 1fr);
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
+
+            .fee-summary { gap: 9px; margin-bottom: 16px; }
+            .fee-summary-item { min-height: 102px; padding: 12px; }
+            .fee-summary-value { font-size: clamp(18px, 5.5vw, 24px); overflow-wrap: anywhere; }
+            .fee-summary-item .fee-summary-label:first-child { line-height: 1.3; }
             
             .table-responsive {
                 overflow-x: auto;
@@ -919,9 +976,10 @@ try {
                         </div>
                         <div class="filter-group">
                             <label for="payment_year">Year</label>
-                            <select class="form-control" id="payment_year" name="year" onchange="updatePaymentAmount()">
-                                <option value="<?php echo (int)$fee_data['current_year']; ?>" selected><?php echo (int)$fee_data['current_year']; ?></option>
+                            <select class="form-control" id="payment_year" name="year" onchange="updatePaymentAmount()" <?php echo $payment_year_required < (int)$fee_data['current_year'] ? 'disabled' : ''; ?>>
+                                <option value="<?php echo (int)$payment_year_required; ?>" selected><?php echo (int)$payment_year_required; ?></option>
                             </select>
+                            <?php if ($payment_year_required < (int)$fee_data['current_year']): ?><input type="hidden" name="year" value="<?php echo (int)$payment_year_required; ?>"><small class="d-block mt-1" style="color:#5f6368">An earlier year has an outstanding balance. Payments are directed to the oldest unpaid enrollment year first.</small><?php endif; ?>
                         </div>
                         <div class="filter-group">
                             <label for="payment_amount">Amount (KES)</label>
@@ -1411,18 +1469,16 @@ try {
             // Fee data from PHP
             const feeData = <?php echo json_encode($fee_data); ?>;
             
-            // Find the balance for selected fee type, term, and year
+            // Prefill from the exact fee structure balance stored for this year,
+            // term, and fee type, including earlier enrolled years.
             let balance = 0;
-            
-            if (feeData && feeData.fee_structure_status) {
-                const feeItem = feeData.fee_structure_status.find(
-                    item => item.fee_type === feeType && item.term === term && item.year == year
-                );
-                
-                if (feeItem && feeItem.balance > 0) {
-                    balance = feeItem.balance;
-                }
-            }
+            const feeBalances = feeData && Array.isArray(feeData.payment_fee_balances)
+                ? feeData.payment_fee_balances
+                : (feeData?.fee_structure_status || []);
+            const feeItem = feeBalances.find(item =>
+                item.fee_type === feeType && item.term === term && Number(item.year) === Number(year) && Number(item.balance) > 0
+            );
+            if (feeItem) balance = Number(feeItem.balance);
             
             // Pre-fill amount with balance (if > 0)
             if (balance > 0) {
@@ -1434,6 +1490,14 @@ try {
 
         // Initialize amount on page load
         document.addEventListener('DOMContentLoaded', function() {
+            const feeData = <?php echo json_encode($fee_data); ?>;
+            const yearField = document.getElementById('payment_year');
+            const feeBalances = feeData && Array.isArray(feeData.payment_fee_balances) ? feeData.payment_fee_balances : [];
+            const firstOutstanding = feeBalances.find(item => Number(item.year) === Number(yearField?.value) && Number(item.balance) > 0);
+            if (firstOutstanding) {
+                document.getElementById('payment_fee_type').value = firstOutstanding.fee_type;
+                document.getElementById('payment_term').value = firstOutstanding.term;
+            }
             updatePaymentAmount();
         });
 
